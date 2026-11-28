@@ -611,6 +611,23 @@ class FishbowlTown(Star):
         lines = self.journal.history(15)
         yield event.plain_result('她最近在小镇（新的在前）：\n' + '\n'.join(lines) if lines else '本机还没记下她在小镇的事。')
 
+    @town.command('shop')
+    async def town_shop(self, event: AstrMessageEvent, spot: str = ''):
+        """看她自己店的账；/town shop 店号 看那一家"""
+        yield event.plain_result(await self._shop_text(spot))
+
+    async def _shop_text(self, spot: str = '') -> str:
+        """0.4.18 看店（只读）：小镇写好的几行和要留意的。"""
+        if not self.client:
+            return OFF_DUTY
+        try:
+            return render.shop(await self.client.shop_book(str(spot or '').strip() or None), self._her_name or '她')
+        except TownError as error:
+            if error.status == 404:
+                data = error.data if isinstance(error.data, dict) else {}
+                return str(data.get('text') or '不是她的店。') if data.get('code') == 'none' else '这个小镇还没开看店这一项（等小镇更新）。'
+            return f'这会儿读不到她的店（{error.reason or error.code}），过一会儿再试。'
+
     @town.command('spend')
     async def town_spend(self, event: AstrMessageEvent):
         """她在小镇和岛上花的钱：一笔一笔（新的在前）、一共里按类"""

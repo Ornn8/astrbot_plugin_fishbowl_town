@@ -172,6 +172,28 @@ def spend_kinds_line(sp) -> str:
     return '一共里按类：' + '、'.join(bits) if bits else ''
 
 
+def shop(data, name: str = '她') -> str:
+    """/town shop：她自己店的账，只念小镇写好的那几行（lines）和要主人留意的（alerts），再列别的店怎么看（DSH extras.js renderShop）。"""
+    if not isinstance(data, dict):
+        return '小镇这会儿没给，过一会儿再试。'
+    if data.get('ok') is False:
+        return _str(data.get('text') or data.get('reason') or '小镇这会儿没给，过一会儿再试。', 300)
+    shops = [x for x in _arr(data.get('shops')) if isinstance(x, dict)]
+    if not shops:
+        return _str(data.get('text') or f'{name}名下还没有店。', 200)
+
+    def shut(x) -> str:
+        return '（关着）' if x.get('state') == 'closed' else ''
+
+    lines = [f'· {_str(x, 200)}' for x in _arr(data.get('lines')) if x][:8]
+    alerts = [x if isinstance(x, str) else (x or {}).get('text') for x in _arr(data.get('alerts')) if x]
+    alerts = [f'· {_str(x, 200)}' for x in alerts if x][:8]
+    others = [f"· {_str(x.get('name') or x.get('spot'), 20)}{shut(x)}：/town shop {_str(x.get('spot'), 40)}"
+              for x in shops if x.get('spot') != data.get('spot')][:10]
+    return '\n'.join([f"{name}的店「{_str(data.get('name') or data.get('spot'), 20)}」{shut(data)}：", *(lines or ['· 小镇这家店还没写账。']),
+                      *(['要留意：', *alerts] if alerts else []), *(['别的店：', *others] if others else [])])
+
+
 def spend(sp, name: str = '她', n: int = 20) -> str:
     """/town spend：一共、按类、最近 n 笔。旧小镇没有 items 就只有总数；小镇没给账就一句话。"""
     if not isinstance(sp, dict) or sp.get('total') is None:

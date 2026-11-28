@@ -227,6 +227,10 @@ class TownClient:
     async def settings(self, body: dict):
         return await self.request('POST', 'settings', body=body)
 
+    async def shop_book(self, spot: str | None = None):
+        """0.4.18 看店：她自己店的账（只读，小镇 11-29 起）。spot = 店号，不写看第一家开着的；不是她的店 404 {code: 'none'}。"""
+        return await self.request('GET', 'isle/shop/book', query={'spot': spot}, timeout=8)
+
     async def spending(self):
         """0.4.13 逐笔显示花钱：今天 / 7 天 / 30 天 / 一共、by_kind、items（新小镇才有，一笔一笔，新的在前）。"""
         return await self.request('GET', 'spending', timeout=8)
