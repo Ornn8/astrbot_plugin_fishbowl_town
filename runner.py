@@ -126,6 +126,12 @@ class Runner:
                 await self._build(turn, received)
                 return
             j = self.journal
+            missed = (turn.get('packet') or {}).get('missed')
+            if kind not in ('visit', 'agency', 'activity') and isinstance(missed, list) and missed and j is not None:
+                try:      # 0.4.18（#56 下一轮）：小镇说这一局前面哪几手是它代打的，先记进本子（这一手她自己出的随后照常记）
+                    j.auto_moves((turn.get('packet') or {}).get('ref'), missed)
+                except Exception:  # noqa: BLE001 - 只是记录
+                    pass
             if kind == 'agency':
                 s = j.skip(turn, self.quiet(), j.pending_wish())
                 if s:   # 她说了要歇着、勿扰时段、没什么可做的：插件替她答「先不动」，不调模型
@@ -515,6 +521,8 @@ class Runner:
                         except Exception:  # noqa: BLE001
                             pass
                     line = None
+            if line and kind == 'decided':
+                self.log.info(f"[鱼缸小镇] 小镇替她定的事：{line.replace('· 小镇替她定的事', '', 1)}")   # 0.4.18：只记日志，不叫她开口
             if line and kind not in ev.QUIET:
                 tag = ev.FRESH_TAG.get(kind, '')
                 j.event(kind, ev.no_money(line) if tag else line, tag)

@@ -234,22 +234,28 @@ async def find_blender(configured: str = '', *, platform: str = sys.platform, en
     配置里填了就先试它（找不到、打不开就记一笔，再照常找）；别的位置里挑版本最新的（最多试 6 个存在的）。"""
     conf = str(configured or '').strip()
     conf_missing = False
+    searched = []          # 0.4.18（#56 下一轮）：找过的每个位置，找不到时原样告诉她和主人（searched_paths）
+
+    def look(p):
+        if p not in searched:
+            searched.append(p)
+        return exists(p)
     if conf:
         for p in _configured_candidates(conf, platform):
-            if not exists(p):
+            if not look(p):
                 continue
             v = await version(p)
             if v and version_ok(v):
-                return {'ok': True, 'path': p, 'version': v, 'configured': True, 'conf_missing': False, 'why': ''}
+                return {'ok': True, 'path': p, 'version': v, 'configured': True, 'conf_missing': False, 'why': '', 'searched': searched}
             if v:
-                return {'ok': False, 'path': p, 'version': v, 'configured': True, 'conf_missing': False, 'why': 'old'}
+                return {'ok': False, 'path': p, 'version': v, 'configured': True, 'conf_missing': False, 'why': 'old', 'searched': searched}
         conf_missing = True
     best = old = None
     tried = 0
     for p in blender_candidates(platform, env, home, listdir):
         if tried >= 6:
             break
-        if not exists(p):
+        if not look(p):
             continue
         tried += 1
         v = await version(p)
@@ -261,22 +267,47 @@ async def find_blender(configured: str = '', *, platform: str = sys.platform, en
         elif not old or tuple(v) > tuple(old[1]):
             old = (p, v)
     if best:
-        return {'ok': True, 'path': best[0], 'version': best[1], 'configured': False, 'conf_missing': conf_missing, 'why': ''}
+        return {'ok': True, 'path': best[0], 'version': best[1], 'configured': False, 'conf_missing': conf_missing, 'why': '', 'searched': searched}
     if old:
-        return {'ok': False, 'path': old[0], 'version': old[1], 'configured': False, 'conf_missing': conf_missing, 'why': 'old'}
-    return {'ok': False, 'path': '', 'version': None, 'configured': False, 'conf_missing': conf_missing, 'why': 'none'}
+        return {'ok': False, 'path': old[0], 'version': old[1], 'configured': False, 'conf_missing': conf_missing, 'why': 'old', 'searched': searched}
+    return {'ok': False, 'path': '', 'version': None, 'configured': False, 'conf_missing': conf_missing, 'why': 'none', 'searched': searched}
 
 
-def blender_text(found, configured: str = '') -> str:
+SEARCHED_MAX = 12
+
+
+def searched_line(paths, expected=(), missing=(), max_n: int = SEARCHED_MAX) -> str:
+    """0.4.18（#56 下一轮，汐、灯 11-27 第 8 条）：盖楼出错时带上的一行——找过哪些路径（searched_paths）、要找的是哪几个文件、哪个没找到。
+    和 DSH 0.9.22 searchedLine 一字不差。"""
+    lst = list(dict.fromkeys(str(p) for p in (paths or []) if p))
+    want = [w for w in (expected or []) if w]
+    if not lst and not want:
+        return ''
+    miss = [m for m in (missing or []) if m]
+    more = f'（还有 {len(lst) - max_n} 个没列）' if len(lst) > max_n else ''
+    return (f"searched_paths: {json.dumps(lst[:max_n], ensure_ascii=False, separators=(',', ':'))}{more}"
+            + (f"；要找的文件：{'、'.join(want)}" if want else '') + (f"；没找到：{'、'.join(miss)}" if miss else ''))
+
+
+def blender_file(platform: str = sys.platform) -> str:
+    """要找的 Blender 程序叫什么（按系统）。"""
+    return 'blender.exe' if platform == 'win32' else 'Blender.app/Contents/MacOS/Blender' if platform == 'darwin' else 'blender'
+
+
+def blender_text(found, configured: str = '', platform: str = sys.platform) -> str:
     """找没找到、什么版本、去哪下载：给主人（/town build）和她（工具）看的一段话。没有、太旧都直说「盖楼要先装 Blender（4.2 或更新）」。"""
     found = found or {}
     conf = f'配置里填的 Blender 路径（{clip(configured, 80)}）找不到或打不开。' if found.get('conf_missing') else ''
     if found.get('ok'):
         return f"{conf}找到了 Blender {version_text(found.get('version'))}：{found.get('path')}{'（配置里填的）' if found.get('configured') else ''}。能一起盖楼。"
     where = '装好再试；装在别处的话，到插件配置里填「Blender 路径」（blender 程序的完整路径）。没有 Blender 只是盖不了楼，别的照常。'
+    seen = ''
+    if isinstance(found.get('searched'), list) and found['searched']:      # 0.4.18：找过哪些位置
+        exe = blender_file(platform)
+        seen = '\n' + searched_line(found['searched'], [f"{exe}（Blender {'.'.join(str(x) for x in MIN_BLENDER)} 或更新）"], [] if found.get('why') == 'old' else [exe])
     if found.get('why') == 'old':
-        return f"{conf}这台电脑上的 Blender 是 {version_text(found.get('version'))}（{found.get('path')}），太旧了。{NEED_BLENDER}：{BLENDER_URL}（免费，选 LTS 版就行）。{where}"
-    return f'{conf}这台电脑上没找到 Blender。{NEED_BLENDER}：{BLENDER_URL}（免费）。{where}'
+        return f"{conf}这台电脑上的 Blender 是 {version_text(found.get('version'))}（{found.get('path')}），太旧了。{NEED_BLENDER}：{BLENDER_URL}（免费，选 LTS 版就行）。{where}{seen}"
+    return f'{conf}这台电脑上没找到 Blender。{NEED_BLENDER}：{BLENDER_URL}（免费）。{where}{seen}'
 
 
 # --------------------------------------------------------------------------------------------------------------------------------
@@ -339,8 +370,12 @@ def blender_argv(script, args, threads: int | None = None) -> list:
 
 
 async def run_blender(blender: str, args: list, *, script=SCRIPT_FILE, head: str = '{"cobuild":', json_out: str = '', timeout: float = RUN_S,
-                      threads: int | None = None, spawn=spawn_blender) -> dict:
+                      threads: int | None = None, spawn=spawn_blender, exists=os.path.isfile) -> dict:
     """用 Blender 后台跑插件自带的一个固定脚本，从不带她写的东西。-> {ok, result（脚本的 JSON）, why: [..], code, killed}。"""
+    if not exists(str(script)):       # 0.4.18：插件自带的脚本不在（插件装得不全）就直说，不去跑 Blender
+        s = Path(script)
+        return {'ok': False, 'result': None, 'why': [f'插件自带的脚本 {s.name} 不在 {s.parent}（插件装得不全，重新装一次插件）'], 'code': None, 'killed': False,
+                'missing': [s.name]}
     cmd = [str(blender), *blender_argv(script, args, threads)]
     try:
         code, out, err, killed = await asyncio.to_thread(spawn, cmd, timeout)
@@ -658,6 +693,13 @@ class Cobuild:
     def room_json(self, d) -> Path:
         return self.draft_dir(d) / 'room.json'
 
+    def files_line(self, d, b, script=SCRIPT_FILE) -> str:
+        """0.4.18（#56 下一轮）：这一步用到的文件（Blender、插件自带的脚本、这块地的 lot.json / 这一层的 room.json）在哪、哪个没找到。"""
+        site = self.room_json(d) if self.is_in(d) else self.draft_dir(d) / 'lot.json'
+        files = [str(x) for x in ((b or {}).get('path'), script, site) if x]
+        names = [Path(b['path']).name if (b or {}).get('path') else blender_file(), Path(script).name, site.name]
+        return searched_line(files, names, [Path(f).name for f in files if not os.path.isfile(f)])
+
     def where(self, d) -> str:
         if not self.is_in(d):
             return f"{d.get('lotName') or d['lot']} 上的楼"
@@ -832,7 +874,7 @@ class Cobuild:
             shutil.rmtree(vd, ignore_errors=True)
             d['ownerFail'] = {'at': self.now(), 'why': r['why']}
             self.save()
-            return {'failed': True, 'text': f"主人改过的 .blend 插件读不出来：{'；'.join(r['why'])}。文件还在（{wf}），改好再存一次。"}
+            return {'failed': True, 'text': f"主人改过的 .blend 插件读不出来：{'；'.join(r['why'])}。文件还在（{wf}），改好再存一次。\n{self.files_line(d, b)}"}
         v = self._version(r['result'], n, 'owner', base_v and base_v['n'])
         v['layer'] = (spec if has_layer(spec) else None) if spec else ((base_v or {}).get('layer') or None)   # 没记下来：先照旧那一层
         v['changes'] = changes_line((prev or {}).get('numbers'), v['numbers'])
@@ -1108,9 +1150,9 @@ class Cobuild:
             rf.write_text(p['text'], 'utf-8')
             jo = vd / 'result.json'
 
-            def fail(why, what='这份配方没做出来'):
+            def fail(why, what='这份配方没做出来', script=SCRIPT_FILE):
                 shutil.rmtree(vd, ignore_errors=True)
-                return self._out(f"{what}：\n" + '\n'.join(f'- {w}' for w in why) + '\n改好再用 do="make" 交一次。')
+                return self._out(f"{what}：\n" + '\n'.join(f'- {w}' for w in why) + '\n改好再用 do="make" 交一次。\n' + self.files_line(d, b, script))
 
             kept = None
             if layer:
@@ -1121,7 +1163,7 @@ class Cobuild:
                 self._write_json(vd / 'layer-spec.json', layer)
                 r2 = await self.layer_run(b['path'], ['apply', '--base', vd / 'recipe.blend', '--layer', self._layer_file(d, layer), '--spec', vd / 'layer-spec.json', '--out', vd / 'house.blend'])
                 if not r2['ok']:
-                    return fail(r2['why'], '主人亲手改的那一层没叠上去（这一版没做）。可以问问主人：不要他改的了，就写 over_owner=true 从配方重做')
+                    return fail(r2['why'], '主人亲手改的那一层没叠上去（这一版没做）。可以问问主人：不要他改的了，就写 over_owner=true 从配方重做', LAYER_FILE)
                 kept = r2['result']
                 r = await self.run(b['path'], ['--from-blend', vd / 'house.blend', '--out-glb', vd / self.glb_name(d), '--previews', vd, *self._lot_args(d), '--json-out', jo], json_out=str(jo))
                 try:

@@ -210,10 +210,13 @@ def recap_game(g, *, max_chars: int = GAME_RECAP_MAX) -> str:
         return ''
     moves = [m for m in g.get('moves') or [] if isinstance(m, dict)]
     says = [m['say'] for m in moves if m.get('say')]
-    plays = [m['play'] for m in moves if m.get('play')]
+    plays = [m['play'] for m in moves if m.get('play') and not m.get('auto')]
+    autos = len([m for m in moves if m.get('auto')])     # 0.4.18：小镇代打的那几手（packet.missed）不算她出的
     parts = [f"{g.get('title') or '一局'}{'：' + str(g['result']) if g.get('result') else ''}"]
     if plays:
         parts.append(f"你出了 {len(plays)} 手（{'、'.join(plays[-3:])}{'……' if len(plays) > 3 else ''}）")
+    if autos:
+        parts.append(f'小镇代打了 {autos} 手')
     if says:
         parts.append('你说过：' + ''.join(f'「{s}」' for s in says[-2:]))
     return _str('；'.join(parts), max_chars)

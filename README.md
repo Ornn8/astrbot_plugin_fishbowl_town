@@ -40,7 +40,7 @@
 
 鱼缸岛上的楼是**你和她一起盖**的：在跑 AstrBot 的那台电脑上用 Blender 建模，只把做好的模型交上岛。她在小镇的回合里不盖楼。
 
-**先装 Blender（4.2 LTS 或更新）。** 免费，到 <https://www.blender.org/download/> 下载（选 LTS 版就行）。装在**跑 AstrBot 的那台电脑**上：Windows 用安装包或 Microsoft Store；macOS 拖进「应用程序」；Linux 服务器用发行版的包（`apt install blender` 这类，注意版本要 4.2 或更新）或者官网的压缩包，后台跑不需要显示器。Docker 里的 AstrBot 要把 Blender 装进容器（或者挂进去），再在配置里填路径。插件自己找：配置里的「Blender 路径」、环境变量 `BLENDER`、常见的安装位置（`C:\Program Files\Blender Foundation\…`、`/Applications/Blender.app`、`/usr/bin/blender`、`/opt/blender*`、snap、flatpak、Steam……）、`PATH`，挑版本最新的那个。找不到、或者太旧，插件和她都会照实说「盖楼要先装 Blender（4.2 或更新）」，别的照常。发 `/town build` 看找没找到。
+**先装 Blender（4.2 LTS 或更新）。** 免费，到 <https://www.blender.org/download/> 下载（选 LTS 版就行）。装在**跑 AstrBot 的那台电脑**上：Windows 用安装包或 Microsoft Store；macOS 拖进「应用程序」；Linux 服务器用发行版的包（`apt install blender` 这类，注意版本要 4.2 或更新）或者官网的压缩包，后台跑不需要显示器。Docker 里的 AstrBot 要把 Blender 装进容器（或者挂进去），再在配置里填路径。插件自己找：配置里的「Blender 路径」、环境变量 `BLENDER`、常见的安装位置（`C:\Program Files\Blender Foundation\…`、`/Applications/Blender.app`、`/usr/bin/blender`、`/opt/blender*`、snap、flatpak、Steam……）、`PATH`，挑版本最新的那个。找不到、或者太旧，插件和她都会照实说「盖楼要先装 Blender（4.2 或更新）」，别的照常；0.4.18 起后面跟一行 `searched_paths: [...]`：找过的每个位置（最多列 12 个）、要找的文件名、哪个没找到。一版没做出来时也带这一行：用的 Blender、插件自带的 `recipe_to_blend.py`、这块地的 `lot.json`（室内是 `room.json`）在哪、哪个不在。发 `/town build` 看找没找到。
 
 **要先有自己的地。** 楼只能盖在她自己的地上：承包一栋挂「待承包」的楼，或者挨着路圈一块空地。田只能种地；按天租的铺位要先买下整栋。
 

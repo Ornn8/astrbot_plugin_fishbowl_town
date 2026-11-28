@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import re
 import time
 
@@ -39,7 +40,7 @@ try:
 except ImportError:  # 旧版本：AstrBot 也收 {'type': 'text', 'text': ...}
     TextPart = None
 
-VERSION = '0.4.17'
+VERSION = '0.4.18'
 PLUGIN = 'astrbot_plugin_fishbowl_town'
 VERDICT_ZH = {'yes': '同意', 'no': '不同意', 'not_now': '先不急'}
 OFF_DUTY = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着）。要去小镇，请主人到 AstrBot 插件配置「鱼缸小镇」里打开。'
@@ -804,7 +805,8 @@ class FishbowlTown(Star):
                 return 'do 只能是 status、start、make、use、submit、confirm、stop。'
         except Exception as error:  # noqa: BLE001 - 这一步没成，照实说
             logger.warning(f'[鱼缸小镇] 一起盖楼出错：{error!r}')
-            return f'这一步出错了：{str(error)[:120]}。'
+            where = getattr(error, 'filename', None)    # 0.4.18：读写哪个文件出的错
+            return f'这一步出错了：{str(error)[:120]}。' + (f'\nsearched_paths: {json.dumps([str(where)], ensure_ascii=False)}' if where else '')
         if what in ('make', 'use') and r.get('previews'):
             d = cb.active()
             v = cb.current(d) if d else None

@@ -230,6 +230,19 @@ class Journal:
             g['moves'].append({'play': short(play, 20), 'say': short(say, 30)})
         self.save()
 
+    def auto_moves(self, ref: str, missed):
+        """0.4.18（#56 下一轮）：小镇在她下一步的回合里说了前面哪几手是它按默认替她走的（packet.missed：cause / purpose / move），
+        按顺序记进这一局的出手，标成「小镇代打」——翻记录时分得清哪几手不是她出的。没答上的手数照旧由 miss / lost 记。"""
+        if not ref or not isinstance(missed, list) or not missed:
+            return
+        g = self._table(str(ref))
+        for m in missed[:4]:
+            if len(g['moves']) >= MOVES_KEEP:
+                break
+            move = m['move'].strip() if isinstance(m, dict) and isinstance(m.get('move'), str) else ''
+            g['moves'].append({'play': short(f"小镇代打{'：' + move if move else ''}", 30), 'say': '', 'auto': True})
+        self.save()
+
     def miss(self, ref: str):
         if not ref:
             return
@@ -241,10 +254,10 @@ class Journal:
         g = (self.s.get('tables') or {}).get(str(ref or ''))
         if not g or not (g['moves'] or g['miss']):
             return None
-        n, miss = len(g['moves']), g['miss']
+        n, miss = len([m for m in g['moves'] if not m.get('auto')]), g['miss']   # 0.4.18：小镇代打的那几手不算她出的
         note = f"（这局小镇那边替你出了 {n} 手{f'，另有 {miss} 手没在时限内答上、是小镇按默认走的' if miss else ''}）"
         moves = ''
-        if n:
+        if g['moves']:
             listed = '、'.join(f"{m['play'] or '一手'}{'「' + m['say'] + '」' if m['say'] else ''}" for m in g['moves'])
             moves = short(f"那一局小镇那边替你出的手：{listed}{f'；另有 {miss} 手超时，小镇代打' if miss else ''}", 300)
         return {'note': note, 'moves': moves}

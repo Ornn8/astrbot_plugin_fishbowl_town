@@ -13,8 +13,10 @@ KIND_ZH = {
     'missed_you': '她不在时有人想她', 'signup': '报名', 'self_play': '自己开了一桌', 'outside_receipt': '小镇替她办的事', 'social': '为朋友花钱',
     'media': '照片 · 歌 · 画', 'phone': '小手机', 'town_news': '镇上的消息',
     'isle_build': '盖楼',       # 0.4.7 和主人一起盖的楼（岛上报了价 / 楼上岛了）
+    'decided': '小镇替她定的事',  # 0.4.18（#56 下一轮）：小镇真替她做了的事（按默认 / 照她的计划 / 自动换钱），只记日志
 }
-QUIET = {'outside_fee', 'ad', 'outside_ghost'}
+QUIET = {'outside_fee', 'ad', 'outside_ghost', 'decided'}   # 0.4.18 decided 小镇说了是低优先级：不叫醒她、不进她的回合
+SOURCE_ZH = {'default': '按默认', 'plan': '照她的计划', 'auto': '小镇自动办的'}   # 0.4.18 decided 是怎么定的（小镇 decided.py 的 source）
 # 哪些事算「你刚才在小镇」（主人下次开口时补一小段）
 FRESH_TAG = {'digest': 'game', 'visit': 'visit', 'media': 'media', 'paint_bought': 'media', 'heart_together': 'heart', 'heart_consent': 'heart',
              'crime': 'crime', 'social': 'social', 'outside_receipt': 'did', 'service': 'did', 'highlight': 'moment', 'friend_made': 'social',
@@ -109,6 +111,9 @@ def describe(item: dict) -> str | None:
         who = f"（{_short(d['who'], 20)}）" if d.get('who') else ''
         code = f"（{d['code']}）" if d.get('ok') is False and d.get('code') else ''
         line = f"· {label}{who}：{'没成' if d.get('ok') is False else '成了'}{'｜' + _short(facts, 200) if facts else ''}{code}"
+    if kind == 'decided':        # 0.4.18（和 DSH 0.9.22 一字不差）
+        what = '·' + _short(d['what'], 12) if isinstance(d.get('what'), str) and d['what'] else ''
+        line = f"· {label}（{SOURCE_ZH.get(d.get('source'), '小镇定的')}{what}）{'：' + _short(facts, 120) if facts else ''}"
     if kind == 'outside_ghost' and d.get('fee_line'):
         line = f"· {_short(d['fee_line'], 200)}"     # 0.4.17（#56）：小镇写好的那一句（多少钱、为什么）原样
     if kind == 'phone':
