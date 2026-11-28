@@ -46,6 +46,9 @@ PLAN_MARK = '【小镇打算】'
 NOTE_ASKING = '在聊天里想想接下来去哪'
 NOTE_WAITING = '等聊天里的她定接下来做什么'
 PULLED = 'pulled'   # 插件请小镇马上叫她（「去小镇」，或者插件启动时）
+# 0.4.18（主人 11-28，和 DSH 0.9.22 同一套）：朋友叫她（小镇在这一回合标 friend_call：朋友在吃、问她要不要过去）。这一回合当场替她定（role 'friend'，
+# 她的模型、一次调用），不拿它去聊天里问、不附在他的话后面、也不回「等聊天里的她定」；那一问照旧到点、挪到下一回合
+FRIEND = 'friend_call'
 NOTE_EXECUTED = '照你在聊天里定的'
 REST = re.compile(r'^(?:歇|休息|不去|先不去|不出门|睡|待着|在家)')
 ACTION_ZH = {'none': '先不动', 'signup': '报名一桌', 'cancel': '取消报名', 'visit': '去串门', 'join': '参加活动', 'leave': '离开活动', 'pier': '去码头',
@@ -165,6 +168,7 @@ def decided_line(role: str, a: dict, head_over: str = '') -> str:
     head = (head_over if head_over else '有件事要马上回，小镇那边按你定的规矩先答了' if role == 'rules'
             else '你自己定的时间到了，小镇那边照你的打算定了' if role == 'wake'
             else '你刚才说要去小镇，小镇那边照你的意思定了' if role == 'pull'
+            else '有朋友叫你，小镇那边当场替你定了' if role == 'friend'
             else '你在聊天里两次没顾上回，这次小镇那边先替你定了')
     served = served_of(a)
     return f"{head}：{served or ('定了接下来的计划' if stops and act == 'none' else what)}{doing}{route}{note}"
@@ -252,7 +256,7 @@ class ChatDecide:
         return {'role': 'wake'}
 
     def route(self, turn: dict) -> dict | None:
-        """None = 小镇那一问照旧拿主意；{'answer': json} = 插件直接回小镇；{'role': execute|rules|fallback|wake|pull}。"""
+        """None = 小镇那一问照旧拿主意；{'answer': json} = 插件直接回小镇；{'role': execute|rules|fallback|wake|pull|friend}。"""
         r = self._pick(turn)
         if r and r.get('role') and self.j.s.get('ask_follow'):
             self.j.s.pop('ask_follow', None)
@@ -276,6 +280,8 @@ class ChatDecide:
         umo = self.home_umo()
         if not umo:
             return None
+        if FRIEND in reasons:
+            return {'role': 'friend'}
         if int(self.j.s.get('decide_miss') or 0) >= MISS_LIMIT:
             self.j.s['decide_miss'] = 0
             self.j.save()
@@ -353,7 +359,7 @@ class ChatDecide:
 
     def after(self, role: str, decided: dict, w: dict | None = None):
         """0.4.14（C）：w = {wish, verdict, why}：带着打算的这一回合办了 ->「照你说的：…」；办不成 ->「你想「…」，没办成：原因，打算还留着」。"""
-        if role not in ('rules', 'fallback', 'wake', 'pull'):
+        if role not in ('rules', 'fallback', 'wake', 'pull', 'friend'):
             return
         wish = (w or {}).get('wish') or {}
         own = bool(wish.get('own'))

@@ -239,6 +239,9 @@ ROLE_HEAD = {
     # 0.4.5：小镇到了她自己定的时间来叫她，离上次问她还不久：这边当场照她的打算定
     'wake': ('【鱼缸小镇 · 该你自己拿主意了 · 你自己定的时间到了】',
              '这是你上次自己定的再拿主意的时间。照你那时的打算和此刻的心情，定接下来做什么；做了什么会告诉聊天里的你。'),
+    # 0.4.18（主人 11-28）：朋友叫她的回合（小镇标 friend_call）：这边当场定
+    'friend': ('【鱼缸小镇 · 该你自己拿主意了 · 有朋友叫你】',
+               '有朋友这会儿叫你（情况里「这会儿」那一行）。聊天里的你来不及想，你现在照你的打算和此刻的心情定：去不去、接下来做什么；做了什么会告诉聊天里的你。'),
     # 0.4.6：聊天里的她刚用「去小镇」请小镇叫她：这边当场照那句话定
     'pull': ('【鱼缸小镇 · 该你自己拿主意了 · 你刚说要去】',
              '你刚才在聊天里说要去小镇（下面记着那句话）。现在就照这句话和你此刻的心情定做什么，能做的写成动作；做了什么会告诉聊天里的你。'),
@@ -311,7 +314,7 @@ def _agency_prompt(turn, system, user, how, as_, left, recent, wish, wish_own, f
           if wish and wish_own and not wish_blocked else []),
         *(['【主人刚才在聊天里跟你说】', f'「{wish}」——他想让你这样；去不去、怎么去还是你自己拿主意，想去就照着做，不想去就在 note 里说说为什么。', '']
           if wish and not wish_own and not wish_blocked else []),
-        *([WISH_TRY, ''] if wish and not wish_blocked and role in ('pull', 'wake') else []),
+        *([WISH_TRY, ''] if wish and not wish_blocked and role in ('pull', 'wake', 'friend') else []),
         '【怎么回答】', how,
         *([] if ask else ['JSON 里一定要有 "action" 和 "plan"（至少有 "hours" 和 "doing"）；也可以只写 "next_wake"（5 到 480 的整数分钟）。']),
         '下面三样都是你自己的话，可写可不写，要写就短：「note」你自己的一句心思；「say」你想说出口的一句话（比如串门、报名时对那边说的）；「intent」这一步你想干嘛——上面的动作里没有你想做的，就写在这里（action 填 none）。',
