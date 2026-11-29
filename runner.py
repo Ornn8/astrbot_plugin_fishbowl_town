@@ -16,7 +16,7 @@ from .build import SKIP, build_again, build_max_chars, build_note, build_prompt,
 from .isle import (Isle, PicsRefused, build_too_long_followup, code_limit_of, code_too_long, isle_ask_of, isle_version_of, isle_within_s,
                    read_of, stops_of, stops_text, unattach)
 from .journal import cant_why, play_of
-from .jingyu import (HOLD_CORRECTION as JY_HOLD_CORRECTION, build_jingyu_prompt, is_jingyu, jingyu_within_s, names_in_turn, read_jingyu,
+from .jingyu import (build_jingyu_again, build_jingyu_hold_again, build_jingyu_prompt, is_jingyu, jingyu_within_s, names_in_turn, read_jingyu,
                      summary_line)
 from .prompts import build_correction, build_hold_correction, build_turn_prompt, hold_check, to_answer
 from .town_client import TownError, transient
@@ -458,11 +458,12 @@ class Runner:
         rules = {'text': j.rules(), 'hold': j.holds()}
         names = names_in_turn(turn)
         secret = await self._secret_for(turn)
-        prompt = build_jingyu_prompt(turn, seconds_left=int(self.left(turn, received)), rules=rules)
+        where = 'chat' if self.ask_chat is not None and (self.chat_on is None or self.chat_on()) else 'own'     # 带着主聊天的对话问她，还是只带人设
+        prompt = build_jingyu_prompt(turn, seconds_left=int(self.left(turn, received)), where=where, rules=rules)
         raw, how = await self._ask_jingyu(prompt, self.left(turn, received))
         r = read_jingyu(turn, raw)
         if r['answer'] is None and self.left(turn, received) >= RETRY_MIN:
-            raw, how = await self._ask_jingyu(again_prompt(prompt, raw, build_correction(turn)), self.left(turn, received))
+            raw, how = await self._ask_jingyu(again_prompt(prompt, raw, build_jingyu_again(turn)), self.left(turn, received))
             r = read_jingyu(turn, raw)
         if r['answer'] is None:
             self.stats['invalid'] += 1
@@ -475,7 +476,7 @@ class Runner:
                 held = list(found)
                 if self.left(turn, received) >= RETRY_MIN:
                     try:
-                        again = read_jingyu(turn, (await self._ask_jingyu(again_prompt(prompt, answer, JY_HOLD_CORRECTION.format(found='；'.join(found))),
+                        again = read_jingyu(turn, (await self._ask_jingyu(again_prompt(prompt, answer, build_jingyu_hold_again(found)),
                                                                           self.left(turn, received)))[0])['answer']
                     except Exception:  # noqa: BLE001 - 重答失败就用拿掉以后的
                         again = None

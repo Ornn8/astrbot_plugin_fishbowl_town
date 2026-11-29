@@ -71,30 +71,33 @@ def _said(x, n: int = 24) -> str:
 
 
 def _jingyu_hold(obj: dict, on: set) -> list:
-    """0.4.19 鲸遇回合里她要先停住的事（就地改 obj）：spend = 发动态时现拍的照片（photo "new" 和 scene 拿掉，字照发）、岛上电玩城；
-    promise = 私信里带 meet 的（约见面）整件拿掉。她自己在主聊天里写的不算（这里只管小镇回合里的）。"""
+    """0.4.19 鲸遇回合里她要先停住的事（就地改 obj；和 DSH lib/jingyu.js holdJingyu 同一套）：spend = jy 里 {do: 'post', photo: 'new'}（新拍照片发动态）整件拿掉；
+    promise = phone 里带 meet、又不是回别人的约（answer）/ 取消约（cancel_meet）的整条拿掉。她自己在主聊天里写的不算（这里只管小镇回合里的）。"""
     found: list = []
     jy = obj.get('jy') if isinstance(obj.get('jy'), list) else None
     if jy and 'spend' in on:
+        keep = []
         for it in jy:
-            if isinstance(it, dict) and it.get('do') == 'post' and str(it.get('photo') or '').strip().lower() == 'new':
-                found.append('发动态时现拍一张照片')
-                it.pop('photo', None)
-                it.pop('scene', None)
-    if 'spend' in on:
-        w = obj.get('world') if isinstance(obj.get('world'), dict) else None
-        if w and w.get('do') == 'arcade':
-            found.append(f"去电玩城玩机器{_said(w.get('machine'))}")
-            del obj['world']
-    if 'promise' in on and obj.get('phone') not in (None, False, ''):
+            if isinstance(it, dict) and it.get('do') == 'post' and str(it.get('photo') or '') == 'new':
+                found.append('在鲸遇上新拍一张照片发动态')
+            else:
+                keep.append(it)
+        if len(keep) != len(jy):
+            if keep:
+                obj['jy'] = keep
+            else:
+                del obj['jy']
+    if 'promise' in on and obj.get('phone') is not None:
         items = obj['phone'] if isinstance(obj['phone'], list) else [obj['phone']]
-        keep = [x for x in items if not (isinstance(x, dict) and x.get('meet'))]
-        for x in items:
-            if isinstance(x, dict) and x.get('meet'):
-                found.append(f"用鲸遇约人见面{_said(x['meet'])}")
+        keep = []
+        for it in items:
+            if isinstance(it, dict) and it.get('meet') and not it.get('answer') and not it.get('cancel_meet'):
+                found.append('用鲸遇约人见面')
+            else:
+                keep.append(it)
         if len(keep) != len(items):
             if keep:
-                obj['phone'] = keep if isinstance(obj['phone'], list) else keep[0]
+                obj['phone'] = keep
             else:
                 del obj['phone']
     return found
