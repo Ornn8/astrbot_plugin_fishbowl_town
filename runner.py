@@ -16,6 +16,8 @@ from .build import SKIP, build_again, build_max_chars, build_note, build_prompt,
 from .isle import (Isle, PicsRefused, build_too_long_followup, code_limit_of, code_too_long, isle_ask_of, isle_version_of, isle_within_s,
                    read_of, stops_of, stops_text, unattach)
 from .journal import cant_why, play_of
+from .jingyu import (HOLD_CORRECTION as JY_HOLD_CORRECTION, build_jingyu_prompt, is_jingyu, jingyu_within_s, names_in_turn, read_jingyu,
+                     summary_line)
 from .prompts import build_correction, build_hold_correction, build_turn_prompt, hold_check, to_answer
 from .town_client import TownError, transient
 
@@ -71,11 +73,13 @@ def again_prompt(prompt: str, said: str, correction: str) -> str:
 
 class Runner:
     def __init__(self, client, journal, ask, *, tell=None, notify=None, brief=None, quiet=lambda: None, her_name=lambda: '', log=None, now=time.time,
-                 owner_life=None, owner_secret=None, on_echo=None, recap=lambda: True, decide=None, see=None, on_event=None, on_turn=None, rand=random.random):
+                 owner_life=None, owner_secret=None, on_echo=None, recap=lambda: True, decide=None, see=None, on_event=None, on_turn=None, rand=random.random,
+                 ask_chat=None):
         self.client, self.journal, self.ask = client, journal, ask
         self.rand = rand              # 0.4.10 重连等待的随机（测试里换成定的）
         self.on_event, self.on_turn = on_event, on_turn   # 0.4.7 一起盖楼（cobuild.py）：isle_build 事件、回合里看到的空地
         self.see = see                # 0.4.2 看图：查到的图能不能附给她（main._see_pics）
+        self.ask_chat = ask_chat      # 0.4.19 鲸遇回合：带着主聊天最近的对话问她，不发给主人、不写进对话（main._ask_jingyu）；没给 / 没绑私聊就用 ask
         self.decide = decide          # 0.4.0「主聊天拿主意」（chat_decide.ChatDecide）
         self.tell, self.notify, self.brief = tell, notify, brief
         self.quiet, self.her_name = quiet, her_name
@@ -97,7 +101,7 @@ class Runner:
         """还剩几秒能答。deadline 是小镇的绝对时间；电脑时钟可能不准，再用「收到以后过了多久」兜底。
         0.4.2：鱼缸岛上拿主意的回合小镇等 packet.isle.within_s（120 秒），留给一回合里先查再出手；本地上限比它早 2 秒。
         0.4.4：建模回合也用回合自己的时限（没写就 120 秒，build.py）。"""
-        within = isle_within_s(turn) or build_within_s(turn)
+        within = isle_within_s(turn) or build_within_s(turn) or jingyu_within_s(turn)
         by_receipt = (within or POLL_WAIT) - (self.now() - received)
         try:
             by_deadline = float(turn.get('deadline') or 0) - self.now() if turn.get('deadline') else float('inf')
@@ -124,6 +128,9 @@ class Runner:
                 return
             if is_build(turn):   # 0.4.4 建模回合：她自己用模型把楼写成形状清单
                 await self._build(turn, received)
+                return
+            if is_jingyu(turn):  # 0.4.19 鲸遇回合：不走歇着 / 勿扰 / 主聊天那一问的闸，自己一路（_jingyu）
+                await self._jingyu(turn, received)
                 return
             j = self.journal
             missed = (turn.get('packet') or {}).get('missed')
@@ -417,6 +424,111 @@ class Runner:
         self.stats['answered'] += 1
         self.stats['last_turn_at'] = self.now()
         self.log.info(f"建模回合 {tid} 已交（{'她这次不盖' if r.get('skip') else str(r['shapes']) + ' 个形状，' + str(r['chars']) + ' 字'}）")
+
+    # --- 0.4.19 鲸遇回合（jingyu.py） ---------------------------------------------------------------------------------------
+    async def _ask_jingyu(self, prompt: str, timeout: float) -> tuple[str, str]:
+        """问她一次 -> (回答, 'chat' | 'own')。有 ask_chat（main._ask_jingyu：带主聊天最近的对话、不发给主人、不写进对话）就先用它；
+        没绑私聊（回 None）、它出错、或没给，就用小镇那一问（只有人设）。"""
+        if self.ask_chat is not None:
+            try:
+                got = await asyncio.wait_for(self.ask_chat(prompt), timeout=max(1.0, timeout))
+                if got:
+                    return got, 'chat'
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                raise
+            except Exception as error:  # noqa: BLE001 - 带对话的那一问没问成：这一次只带人设再问（时间不够就让外面的超时接住）
+                self.log.debug(f'鲸遇回合带对话的那一问出错：{error!r}')
+        return await self._ask(prompt, timeout), 'own'
+
+    async def _secret_for(self, turn: dict):
+        """回声检查比的那一份：主人私聊最近几句的原话（没过滤）；没有就 None。和别的回合同一套（0.4.14）。"""
+        raw = await self._life(self.owner_secret) if self.owner_secret else await self._life()
+        if not raw:
+            return None
+        msgs = (turn.get('packet') or {}).get('messages') or []
+        return echo_index(raw, allow=' '.join(str(m.get('content') if isinstance(m, dict) else '') for m in msgs if isinstance(msgs, list)))
+
+    async def _jingyu(self, turn: dict, received: float):
+        """鲸遇回合：小镇的鲸遇块 + 怎么写，她带着主聊天的记忆答一段 JSON（jy ≤3 件、phone 照留）；交之前守则 hold、回声检查；
+        答不上就不交（小镇当没事，不回 unsupported）。这一来一回不发给主人、不进对话；结果记一句进她的本子，主人下次开口时她记得。"""
+        tid, j = turn['turn_id'], self.journal
+        rules = {'text': j.rules(), 'hold': j.holds()}
+        names = names_in_turn(turn)
+        secret = await self._secret_for(turn)
+        prompt = build_jingyu_prompt(turn, seconds_left=int(self.left(turn, received)), rules=rules)
+        raw, how = await self._ask_jingyu(prompt, self.left(turn, received))
+        r = read_jingyu(turn, raw)
+        if r['answer'] is None and self.left(turn, received) >= RETRY_MIN:
+            raw, how = await self._ask_jingyu(again_prompt(prompt, raw, build_correction(turn)), self.left(turn, received))
+            r = read_jingyu(turn, raw)
+        if r['answer'] is None:
+            self.stats['invalid'] += 1
+            self.log.info(f"鲸遇回合 {tid} 的回答读不了（{r['why']}），不交（小镇当她这次没刷）")
+            return
+        answer = r['answer']
+        if rules['hold']:    # 她要先停住的事（新拍的照片、约见面）：请她重答一次，还写着就插件拿掉；停住的事记给和主人聊天的她
+            found, clean = hold_check('jingyu', answer, rules['hold'])
+            if found:
+                held = list(found)
+                if self.left(turn, received) >= RETRY_MIN:
+                    try:
+                        again = read_jingyu(turn, (await self._ask_jingyu(again_prompt(prompt, answer, JY_HOLD_CORRECTION.format(found='；'.join(found))),
+                                                                          self.left(turn, received)))[0])['answer']
+                    except Exception:  # noqa: BLE001 - 重答失败就用拿掉以后的
+                        again = None
+                    if again is not None:
+                        more, clean = hold_check('jingyu', again, rules['hold'])
+                        held += [f for f in more if f not in held]
+                answer = clean
+                for f in held:
+                    j.held(f)
+                self.stats['held'] += len(held)
+                self.log.info(f'回合 {tid}：按她的规矩停住了 {len(held)} 件要她点头的事')
+        if secret and not secret['empty']:   # 回声检查：她写给别的鱼的话里带出了主聊天里的事（带着对话问她时尤其要紧）
+            hits, clean = echo_check(answer, secret, fmt='json')
+            if hits:
+                self.stats['echo'] += 1
+                fixed = False
+                if self.left(turn, received) >= RETRY_MIN:
+                    try:
+                        again = read_jingyu(turn, (await self._ask_jingyu(again_prompt(prompt, answer, ECHO_CORRECTION), self.left(turn, received)))[0])['answer']
+                    except Exception:  # noqa: BLE001 - 重答失败就用去掉以后的
+                        again = None
+                    if again is not None:
+                        h2, c2 = echo_check(again, secret, fmt='json')
+                        if not h2:
+                            answer, fixed = again, True
+                        else:
+                            clean = c2
+                if not fixed:
+                    answer = clean
+                if self.on_echo:
+                    try:
+                        self.on_echo({'kind': 'jingyu', 'fixed': fixed, 'n': len(hits)})
+                    except Exception:  # noqa: BLE001 - 只是记一笔
+                        pass
+                self.log.info(f"回合 {tid}：她的话带出了主聊天里的事，{'换了个说法' if fixed else '那几句没发'}")
+        if self.left(turn, received) + MARGIN <= 0:
+            self.stats['late'] += 1
+            self.log.info(f'鲸遇回合 {tid} 答好时已经过了时限，不交')
+            return
+        await self._post(tid, answer, turn, received)
+        line = summary_line(answer, names)
+        if line:
+            try:
+                j.event('jingyu', line, 'did', 300)     # 主人下次开口时「你刚才在小镇」里带上：她记得刚刷过鲸遇、做了什么
+            except Exception:  # noqa: BLE001 - 记不上就算了
+                pass
+        self.stats['jingyu'] = self.stats.get('jingyu', 0) + 1
+        self.stats['jingyu_chat' if how == 'chat' else 'jingyu_own'] = self.stats.get('jingyu_chat' if how == 'chat' else 'jingyu_own', 0) + 1
+        self.stats['answered'] += 1
+        self.stats['last_turn_at'] = self.now()
+        try:
+            obj = json.loads(answer)
+        except ValueError:
+            obj = {}
+        self.log.info(f"鲸遇回合 {tid} 已交（{'带着主聊天的对话问的' if how == 'chat' else '只带人设问的'}，jy {len(obj.get('jy') or [])} 件"
+                      f"{'，phone ' + str(len(obj['phone']) if isinstance(obj.get('phone'), list) else 1) + ' 条' if obj.get('phone') else ''}）")
 
     # --- 循环 -----------------------------------------------------------------------------------------------------------
     async def _backoff(self, error: Exception) -> float:

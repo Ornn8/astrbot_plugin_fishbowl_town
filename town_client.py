@@ -24,7 +24,8 @@ SECRET = re.compile(r'(fbo_[A-Za-z0-9_-]{6,}|\bsk-[A-Za-z0-9_-]{8,})')
 PIC_PATH = re.compile(r'/isle/pic/[0-9a-f]{12}\.(jpg|png)$')
 PIC_BYTES = 1_500_000
 # 长轮询时告诉小镇这个程序还答哪几种回合（小镇 outside_turns.py advertise()）
-TURN_KINDS = 'activity,build'
+# 0.4.19 jingyu：鲸遇回合（jingyu.py）。不带 jingyu 的程序（旧版插件）收不到，小镇只给报了的发
+TURN_KINDS = 'activity,build,jingyu'
 
 
 def is_default_base(base) -> bool:
@@ -240,6 +241,15 @@ class TownClient:
 
     async def phone(self):
         return await self.request('GET', 'phone', timeout=8)
+
+    # 0.4.19 鲸遇（小镇 outside/jingyu；还没开的小镇回 404 / TOWN_OFF，开关关着回 200 {ok: False, code: 'off'}）
+    async def jingyu(self, section: str = ''):
+        """看鲸遇（只读）：section = all | messages | feed | people | me，不写就是 all。→ {ok, text, on}。"""
+        return await self.request('GET', 'jingyu', query={'section': section or None}, timeout=10)
+
+    async def jingyu_do(self, jy: list, ref: str = ''):
+        """在鲸遇上做事（主聊天里的工具）：jy = 最多 3 件，和回合答案里的 jy 一样；ref = 插件起的单号（同一个只办一次）。→ {ok, receipts: [{do, ok, text}], text}。"""
+        return await self.request('POST', 'jingyu', body={'jy': jy, **({'ref': ref} if ref else {})}, timeout=20)
 
     async def visit_list(self, limit: int = 10):
         return await self.request('GET', 'visits', query={'limit': limit}, timeout=8)

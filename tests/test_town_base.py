@@ -115,7 +115,7 @@ def test_two_network_failures_in_a_row_switch_to_the_old_base_for_ten_minutes_th
         await c.turns(25)
         await c.answer('ot_1', '{"action":"none"}')
         poll, post = net.seen[-2:]
-        assert poll['url'] == LEGACY_BASE + 'turns' and poll['params'] == {'wait': '25', 'kinds': 'activity,build'}
+        assert poll['url'] == LEGACY_BASE + 'turns' and poll['params'] == {'wait': '25', 'kinds': 'activity,build,jingyu'}
         assert poll['timeout'].total == 35
         assert post['method'] == 'POST' and post['url'] == LEGACY_BASE + 'turns/ot_1'
         assert json.loads(post['data']) == {'answer': '{"action":"none"}'}

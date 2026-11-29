@@ -16,6 +16,8 @@ retry_after 3 + Retry-After: 3, town 074da93) | drop (socket closed, no reply):
 POST /mock/activity {purpose?} (town 4f0af53: a kind=activity turn if her polls carry kinds=activity, else a 「代写」 + outside_ghost),
 POST /mock/heart {name?} (a heart_consent event), POST /mock/bless_done (bless_ready for the last bless request):
 a town restart as the outside API sees it.
+0.4.19 jingyu (the town's 鲸遇): POST /mock/jingyu {} sends a kind=jingyu turn if her polls carry kinds=...,jingyu (else nothing: the town only sends to programs that said they answer it);
+feature 'jingyu' switches GET / POST outside/jingyu on and lets settings take jingyu_per_day (an int >= 1; without it: 400 TOWN_BAD_REQUEST, an old town). GET /mock/report has jingyu_ok, jingyu_runs, jingyu_posts, jingyu_per_day.
 0.4.0 (town 43a669b receipts / spend social / social-media / phone, all default OFF = an old town: those routes answer 404):
 POST /mock/features {on: ["receipts","record","social","week","room","album","phone","look"]} switches the new routes on;
 POST /mock/media {kind} fires a media event (photo_done | song_for_you); POST /mock/phone_msg {text?, meet?} an incoming 小手机 message;
@@ -148,7 +150,7 @@ class Town:
             if row['state'] == 'open':
                 row['state'] = 'expired'
         took = (row['answered_at'] or time.time()) - now
-        if row['state'] == 'expired' and kind == 'agency':
+        if row['state'] == 'expired' and kind in ('agency', 'jingyu'):
             self.log.append({'turn_id': turn_id, 'purpose': purpose, 'outcome': 'silent'})   # P3: silence = nothing, no timeout counted
             return None
         if row['state'] == 'expired':
@@ -287,6 +289,21 @@ class Town:
         else:
             self.decisions.append({'action': None, 'silent': True})
         self.agency_turns = getattr(self, 'agency_turns', 0) + 1
+
+    JINGYU_SYSTEM = (CARD + '\n鲸遇是你自己的社交软件。这一回合你可以最多做 3 件：点赞 {"do":"like","post":"动态号"}、评论 {"do":"say","post":"动态号","text":"…"}、'
+                     '给陌生的鱼打招呼 {"do":"hi","to":"名字","text":"…"}、发动态 {"do":"post","text":"…"}；私信用 "phone" 回。\n' + FENCE +
+                     '\n只输出JSON：{"jy":[{"do":"like","post":"m1"}],"phone":null,"note":"你的心思（一句话）"}')
+
+    def run_jingyu(self, user=None):
+        self.jingyu_runs = getattr(self, 'jingyu_runs', [])
+        if not getattr(self, 'jingyu_ok', False):
+            self.jingyu_runs.append({'ghost': True})         # the town only sends this kind to programs that said they answer it
+            return
+        jid = 'jy_' + secrets.token_hex(3)
+        block = user or json.dumps({'消息': [{'from': '阿鲸', 'fish_id': 'f1', 'text': '晚上来码头吗'}], '动态': [{'post': 'm1', 'name': '阿鲸', 'text': '今天钓到一条大鱼'}],
+                                    '可以认识的鱼': [{'name': '阿岚', 'why': '你们都常去雾灯茶寮'}]}, ensure_ascii=False)
+        text = self.ask('jingyu', jid, 'jingyu', 'jingyu', None, self.JINGYU_SYSTEM, '【你的鲸遇】' + block, max_tokens=300, extra={'isle': {'within_s': 120}})
+        self.jingyu_runs.append({'answer': parse_json(text) if text is not None else None, 'raw': text})
 
     ACTIVITY_SYSTEM = '你是「小圆子」，一条圆滚滚的胖头鱼。你在码头钓到了一条小黄鱼，说一句话。只输出JSON：{"text":"你说的一句话","feeling":"心情"}'
 
@@ -481,11 +498,12 @@ class Town:
                     'events': len(self.events), 'unread': sum(1 for e in self.events if e['acked'] is None),
                     'open': len(self.open_turns()), 'benched': time.time() < self.benched_until,
                     'outage_hits': getattr(self, 'outage_hits', 0), 'activities': getattr(self, 'activities', []),
-                    'activity_ok': getattr(self, 'activity_ok', False), 'build_ok': getattr(self, 'build_ok', False), 'floors': getattr(self, 'floors', None), 'settings_calls': getattr(self, 'settings_calls', []), 'agency_turns': getattr(self, 'agency_turns', 0), 'blesses': getattr(self, 'blesses', 0), 'consents': getattr(self, 'consents', []), 'social_calls': self.social_calls, 'looks': self.looks, 'phone_sent': self.phone_sent, 'social_cents': self.social_cents, 'features': sorted(self.features)}
+                    'activity_ok': getattr(self, 'activity_ok', False), 'build_ok': getattr(self, 'build_ok', False), 'floors': getattr(self, 'floors', None), 'settings_calls': getattr(self, 'settings_calls', []), 'agency_turns': getattr(self, 'agency_turns', 0), 'blesses': getattr(self, 'blesses', 0), 'consents': getattr(self, 'consents', []), 'social_calls': self.social_calls, 'looks': self.looks, 'phone_sent': self.phone_sent, 'social_cents': self.social_cents, 'features': sorted(self.features), 'jingyu_ok': getattr(self, 'jingyu_ok', False), 'jingyu_runs': getattr(self, 'jingyu_runs', []),
+                    'jingyu_posts': getattr(self, 'jingyu_posts', []), 'jingyu_per_day': getattr(self, 'jingyu_per_day', None)}
 
 
-NEW_GET = {'record': 'record', 'receipts': 'receipts', 'social': 'social', 'week': 'week', 'room': 'room', 'album': 'album', 'phone': 'phone'}
-NEW_POST = {'social': 'social', 'photo': 'album', 'song': 'album', 'paint_social': 'album', 'look': 'look', 'phone': 'phone'}
+NEW_GET = {'record': 'record', 'receipts': 'receipts', 'social': 'social', 'week': 'week', 'room': 'room', 'album': 'album', 'phone': 'phone', 'jingyu': 'jingyu'}
+NEW_POST = {'social': 'social', 'photo': 'album', 'song': 'album', 'paint_social': 'album', 'look': 'look', 'phone': 'phone', 'jingyu': 'jingyu'}
 
 
 def _mock_new_get(self, route, q):
@@ -521,6 +539,8 @@ def _mock_new_get(self, route, q):
         return {'fish_id': 'f_mock', 'items': [it(0xa1, 'photo', '普通照（合影）'), it(0xa2, 'song', '小圆子点给阿鲸的歌《晴天》（周杰伦）', {'price_yuan': '0.50'}), it(0xa3, 'paint', '请「阿鲸画铺」画的一张画，送给主人')],
                 'making': [{'order_id': 'sm_9', 'kind': 'photo', 'what': '艺术照', 'state': 'making'}],
                 'given_back': [{'order_id': 'sm_8', 'kind': 'song', 'what': '点给阿鲸的歌《找不到》', 'state': 'refunded', 'reason': '没找到这首歌'}]}
+    if route == 'jingyu':
+        return {'ok': True, 'on': True, 'section': (q.get('section') or ['all'])[0], 'text': '消息：阿鲸：晚上来码头吗。动态：阿鲸 m1：今天钓到一条大鱼。可以认识的鱼：阿岚（你们都常去雾灯茶寮）。'}
     if route == 'phone':
         return {'on': True, 'threads': [{'thread_id': 'dm:a:b', 'kind': 'dm', 'title': '', 'with': [{'fish_id': 'f1', 'name': '阿鲸'}], 'unread': 1,
                                          'messages': [{'msg_id': 1, 'from': 'f1', 'name': '阿鲸', 'kind': 'text', 'text': '晚上来码头吗？', 'ts': now - 60, 'state': 'sent'},
@@ -545,6 +565,12 @@ def _mock_new_post(self, route, body):
         if route == 'song' and body.get('title') == '找不到':
             return 200, {'order_id': 'sm_s', 'state': 'finding'}
         return 200, {'order_id': 'sm_' + secrets.token_hex(2), 'state': 'finding' if route == 'song' else 'making', 'price_yuan': '0.25'}
+    if route == 'jingyu':
+        self.jingyu_posts = getattr(self, 'jingyu_posts', []) + [body]
+        jy = body.get('jy')
+        if not isinstance(jy, list) or not jy or len(jy) > 3:
+            return 400, {'error': 'TOWN_BAD_REQUEST', 'reason': 'jy 一次 1 到 3 件。'}
+        return 200, {'ok': True, 'receipts': [{'do': x.get('do'), 'ok': True, 'text': '办了：' + str(x.get('do'))} for x in jy if isinstance(x, dict)], 'text': f'办了 {len(jy)} 件。'}
     if route == 'phone':
         self.phone_sent.append(body)
         if re.search(r'钱|转账|充值', str(body.get('text') or '')):
@@ -664,6 +690,7 @@ def make_handler(town: Town):
             route = u.path[len('/town/api/outside/'):]
             if route == 'turns':
                 town.activity_ok = 'activity' in ','.join(q.get('kinds', [])).split(',')
+                town.jingyu_ok = 'jingyu' in ','.join(q.get('kinds', [])).split(',')    # 0.4.19 鲸遇回合: the poll says kinds=activity,build,jingyu
                 town.build_ok = 'build' in ','.join(q.get('kinds', [])).split(',')   # 11-21 建模回合: the poll says kinds=activity,build
                 try:
                     wait = max(0.0, min(25.0, float(q.get('wait', ['25'])[0])))
@@ -749,6 +776,8 @@ def make_handler(town: Town):
                                           'facts': '阿鲸给你发了消息：' + (body.get('text') or '晚上来码头吗？')})
                 elif what == 'new':
                     town.new = bool(body.get('on', True))
+                elif what == 'jingyu':
+                    threading.Thread(target=town.run_jingyu, args=(body.get('block'),), daemon=True).start()
                 elif what == 'activity':
                     threading.Thread(target=town.run_activity, args=(str(body.get('purpose') or 'pier'),), daemon=True).start()
                 elif what == 'heart':
@@ -833,6 +862,11 @@ def make_handler(town: Town):
                     town.floors = {k: body[k] for k in ('wake_min_minutes', 'quiet_hours') if k in body}
                 if isinstance(body.get('prefs'), dict):
                     town.prefs.update(body['prefs'])
+                if 'jingyu_per_day' in body:
+                    n = body['jingyu_per_day']
+                    if 'jingyu' not in town.features or type(n) is not int or n < 1:
+                        return self._send(400, {'error': 'TOWN_BAD_REQUEST'})
+                    town.jingyu_per_day = n
                 if 'paused' in body:
                     town.paused = bool(body['paused'])
                 if 'social_day_cents' in body:

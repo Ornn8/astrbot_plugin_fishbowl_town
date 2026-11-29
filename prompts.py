@@ -70,10 +70,40 @@ def _said(x, n: int = 24) -> str:
     return f'（{s[:n]}…）' if len(s) > n else f'（{s}）' if s else ''
 
 
+def _jingyu_hold(obj: dict, on: set) -> list:
+    """0.4.19 鲸遇回合里她要先停住的事（就地改 obj）：spend = 发动态时现拍的照片（photo "new" 和 scene 拿掉，字照发）、岛上电玩城；
+    promise = 私信里带 meet 的（约见面）整件拿掉。她自己在主聊天里写的不算（这里只管小镇回合里的）。"""
+    found: list = []
+    jy = obj.get('jy') if isinstance(obj.get('jy'), list) else None
+    if jy and 'spend' in on:
+        for it in jy:
+            if isinstance(it, dict) and it.get('do') == 'post' and str(it.get('photo') or '').strip().lower() == 'new':
+                found.append('发动态时现拍一张照片')
+                it.pop('photo', None)
+                it.pop('scene', None)
+    if 'spend' in on:
+        w = obj.get('world') if isinstance(obj.get('world'), dict) else None
+        if w and w.get('do') == 'arcade':
+            found.append(f"去电玩城玩机器{_said(w.get('machine'))}")
+            del obj['world']
+    if 'promise' in on and obj.get('phone') not in (None, False, ''):
+        items = obj['phone'] if isinstance(obj['phone'], list) else [obj['phone']]
+        keep = [x for x in items if not (isinstance(x, dict) and x.get('meet'))]
+        for x in items:
+            if isinstance(x, dict) and x.get('meet'):
+                found.append(f"用鲸遇约人见面{_said(x['meet'])}")
+        if len(keep) != len(items):
+            if keep:
+                obj['phone'] = keep if isinstance(obj['phone'], list) else keep[0]
+            else:
+                del obj['phone']
+    return found
+
+
 def hold_check(kind: str, answer: str, hold) -> tuple[list, str]:
     """回答（JSON 文字）里要停住的事 -> (几句话, 拿掉以后的回答)。读不了或不是这两种回合就原样返回。"""
     on = set(hold or [])
-    if not on or kind not in ('visit', 'agency'):
+    if not on or kind not in ('visit', 'agency', 'jingyu'):
         return [], answer
     try:
         obj = json.loads(answer)
@@ -95,6 +125,8 @@ def hold_check(kind: str, answer: str, hold) -> tuple[list, str]:
             elif 'promise' in on and k in HOLD_VISIT_PROMISE:
                 found.append(f'在串门时{HOLD_VISIT_PROMISE[k]}{_said(act)}')
                 obj['act'] = None
+    elif kind == 'jingyu':
+        found = _jingyu_hold(obj, on)
     else:
         if 'spend' in on:
             for k, zh in HOLD_AGENCY_SPEND.items():
@@ -130,7 +162,7 @@ def hold_check(kind: str, answer: str, hold) -> tuple[list, str]:
                 if len(keep) != len(steps):
                     obj['plan'] = {**plan, 'steps': keep}
         if 'promise' in on and isinstance(obj.get('phone'), dict) and obj['phone'].get('meet'):
-            found.append(f"用小手机约人见面{_said(obj['phone']['meet'])}")
+            found.append(f"用鲸遇约人见面{_said(obj['phone']['meet'])}")
             del obj['phone']
     return (found, json.dumps(obj, ensure_ascii=False)) if found else ([], answer)
 
@@ -140,12 +172,13 @@ def build_hold_correction(found: list) -> str:
             '话里也别答应——换成「这个我得先问问我自己，回头答复你」之类；别的照旧，只输出那一段 JSON。')
 
 
-# 小镇的社交消费（请客、礼物、拍照、点歌……）和小手机：字段写在回答的 JSON 里，决定全在她自己；插件只补一句分寸
-SOCIAL = re.compile(r'社交|小手机|拍照点歌|能花的')
+# 小镇的社交消费（请客、礼物、拍照、点歌……）和鲸遇：字段写在回答的 JSON 里，决定全在她自己；插件只补一句分寸
+# 0.4.19：小镇回合里那一块以前叫「小手机」，鲸遇上线后可能叫「鲸遇」：两个名字都认
+SOCIAL = re.compile(r'社交|小手机|鲸遇|拍照点歌|能花的')
 VISIT_SPEND = re.compile(r'能花的|拍照|点歌')
 VISIT_SPEND_NOTE = ('材料里的「能花的」「拍照」「点歌」是真能做的事，写进 act 才算（谁写谁付，别替对方花钱）。合适就做，不想做就不写，花不花你自己定。'
                     '绝不开口跟主人要钱，也不说让主人觉得该给你充值的话。')
-SOCIAL_NOTE = ('情况里的「社交」「小手机」「拍照点歌」是你可以自己决定要不要做的事：想做就照小镇写的字段加进回答的 JSON'
+SOCIAL_NOTE = ('情况里的「社交」「鲸遇」「拍照点歌」是你可以自己决定要不要做的事：想做就照小镇写的字段加进回答的 JSON'
                '（gift 送礼、paper_note 日报心意、trip 出游、party 组局、media 拍照点歌请人画、phone 回消息、约见面（时间写 in_hours 几小时后，或 at "HH:MM" 北京时间、不到半小时挪到明天；都不写约不成）），不想做就不写——不写就什么都没发生，没有非做不可的。'
                '价格已经是你的价格；钱是主人给你在小镇和岛上花的，花不花、花多少你自己定（请朋友吃点东西、送个小礼物、拍张合影、点首歌都行）。岛上自己付的（店里做事、开店、盖楼）鲸币不够，按兑换价从饭票换差的；出价、圈地、承包、地租不自动换，要先有鲸币。'
                '钱要转起来才热闹：你花的就是别的鱼和镇民的收入，喜欢就大方花。绝不开口跟主人要钱，也不说让主人愧疚、觉得该给你充值的话；付不起的那一件做不成，在 note 里照实说一句就好。')

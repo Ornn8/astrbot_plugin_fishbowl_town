@@ -11,7 +11,7 @@ KIND_ZH = {
     'bless_ready': '夸夸群的祝福到了', 'blessed': '她给别人送了祝福', 'heart_consent': '心上的事要问主人', 'outside_ghost': '小镇替她代写了一句',
     'town_notice': '小镇公告', 'auto_move': '有一步是小镇替她走的', 'buddy': '有镇民带她熟悉小镇', 'tie': '约好了一件事', 'tie_due': '约好的事快到了',
     'missed_you': '她不在时有人想她', 'signup': '报名', 'self_play': '自己开了一桌', 'outside_receipt': '小镇替她办的事', 'social': '为朋友花钱',
-    'media': '照片 · 歌 · 画', 'phone': '小手机', 'town_news': '镇上的消息',
+    'media': '照片 · 歌 · 画', 'phone': '鲸遇', 'town_news': '镇上的消息',
     'isle_build': '盖楼',       # 0.4.7 和主人一起盖的楼（岛上报了价 / 楼上岛了）
     'decided': '小镇替她定的事',  # 0.4.18（#56 下一轮）：小镇真替她做了的事（按默认 / 照她的计划 / 自动换钱），只记日志
 }

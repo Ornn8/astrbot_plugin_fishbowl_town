@@ -60,9 +60,9 @@ def album(a: dict | None, name: str = '她') -> str:
 
 def phone(p: dict | None, name: str = '她') -> str:
     if not isinstance(p, dict):
-        return '小镇没给小手机的信息。'
+        return '小镇没给鲸遇的信息。'
     threads = _arr(p.get('threads'))
-    out = [f'{name} 的小手机：']
+    out = [f'{name} 的鲸遇消息：']
     if not threads:
         out.append('还没有消息。')
     for t in threads[:6]:
@@ -211,3 +211,26 @@ def spend(sp, name: str = '她', n: int = 20) -> str:
     elif isinstance(sp.get('items'), list):
         out.append('最近没有账单。')
     return '\n'.join(out)
+
+
+def jingyu(d: dict | None, name: str = '她') -> str:
+    """0.4.19 鲸遇（GET outside/jingyu）：小镇拼好的字原样给她；没开 / 没有字就照实说。"""
+    if not isinstance(d, dict) or d.get('ok') is False or d.get('on') is False:
+        return '鲸遇还没开。'
+    text = str(d.get('text') or '').strip()
+    return text or f'{name} 的鲸遇这会儿什么都没有。'
+
+
+def jingyu_done(d: dict | None) -> str:
+    """0.4.19 在鲸遇上做事（POST outside/jingyu）的回执：每件一行，小镇的原话；没有字就说办了几件。"""
+    if not isinstance(d, dict):
+        return '小镇没回话。'
+    lines = []
+    for r in _arr(d.get('receipts')):
+        if isinstance(r, dict):
+            lines.append(f"{'' if r.get('ok') is not False else '没成：'}{_str(r.get('text') or r.get('do'), 120)}")
+    text = str(d.get('text') or '').strip()
+    if d.get('ok') is False and not lines:
+        return text or '这件事没办成。'
+    return '\n'.join([*lines, *([text] if text and text not in lines else [])]) or '办了。'
+
