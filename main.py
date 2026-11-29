@@ -18,7 +18,7 @@ from astrbot.api.star import Context, Star, StarTools
 
 from . import isle_tools, render, updater
 from .bridge import life_from_history, scrub_life
-from .chat_decide import PLAN_MARK, ChatDecide, ask_payload, strip_plan, wish_pull_due
+from .chat_decide import ASK_CONTEXT_N, PLAN_MARK, ChatDecide, ask_payload, strip_plan, wish_pull_due
 from .chat_home import ChatHome
 from .context_note import TownNote
 from .guide import guide_text
@@ -93,7 +93,7 @@ class FishbowlTown(Star):
             return
         self.runner = Runner(self.client, self.journal, self._ask, tell=self._tell, notify=self._notify, brief=self._brief_line,
                              quiet=lambda: parse_quiet(self.config.get('quiet_hours')), her_name=lambda: self._her_name, log=logger,
-                             owner_life=self._owner_life, owner_secret=self._owner_secret, on_echo=self._on_echo, recap=self._recap_on, decide=self.decide, see=self._see_pics,
+                             owner_life=self._owner_life, owner_secret=self._owner_secret, jingyu_secret=self._owner_secret_wide, chat_on=self._chat_on, on_echo=self._on_echo, recap=self._recap_on, decide=self.decide, see=self._see_pics,
                              on_event=self._on_event, on_turn=self.cobuild.see_turn, ask_chat=self._ask_jingyu)
         self.runner.start()
         self._push_task = asyncio.create_task(self._push_jingyu())     # 0.4.19 一天刷几次鲸遇：告诉小镇
@@ -451,6 +451,17 @@ class FishbowlTown(Star):
         raw = life_from_history(conv.history, updated_at=getattr(conv, 'updated_at', 0) or 0) if conv else []
         self._life_cache = (now, raw)
         return raw
+
+    async def _owner_secret_wide(self) -> list:
+        """0.4.19 鲸遇回合问她时带着对话最近 40 条（chat_decide.ASK_CONTEXT_N），回声检查也比这 40 条的原话（别的回合只比最近 4 行）：
+        她写给别的鱼的话不能带出她在那 40 条里看到的私事。主人关了「你们的聊天带进小镇」就没带，不比；停用期带不带都照样比。"""
+        umo = self.owner_umo()
+        if not umo or not self.config.get('bridge_chat', True):
+            return []
+        cm = self.context.conversation_manager
+        cid = await cm.get_curr_conversation_id(umo)
+        conv = await cm.get_conversation(umo, cid) if cid else None
+        return life_from_history(conv.history, updated_at=getattr(conv, 'updated_at', 0) or 0, n=ASK_CONTEXT_N, per=600) if conv else []
 
     async def _owner_life(self) -> list:
         """上面那几行过滤以后给小镇里的她（AstrBot 自己的对话记录）。关着、在停用期、没绑私聊：不带。"""

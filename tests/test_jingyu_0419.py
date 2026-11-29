@@ -56,7 +56,7 @@ class Log:
     debug = warning = info
 
 
-def world(tmp, *, own=None, chat='ANSWER', secret=None, rules=None, holds=None, turn=None):
+def world(tmp, *, own=None, chat='ANSWER', secret=None, rules=None, holds=None, wide=None):
     """own = 小镇那一问（只带人设）的回答；chat = 带主聊天对话的那一问：'ANSWER' = 回 ANSWER，None = 没绑私聊，Exception = 出错，或一个函数。"""
     t, log = Town(), Log()
     seen = {'own': [], 'chat': []}
@@ -83,7 +83,10 @@ def world(tmp, *, own=None, chat='ANSWER', secret=None, rules=None, holds=None, 
     async def sec():
         return secret or []
 
-    r = Runner(t, j, ask, ask_chat=ask_chat if chat is not False else None, owner_secret=sec if secret else None, log=log, now=time.time)
+    async def wsec():
+        return wide or []
+
+    r = Runner(t, j, ask, ask_chat=ask_chat if chat is not False else None, owner_secret=sec if secret else None, jingyu_secret=wsec if wide else None, log=log, now=time.time)
     r.running = True
     return t, j, r, seen, log
 
@@ -219,6 +222,15 @@ def test_without_a_bound_chat_or_when_the_chat_road_fails_it_is_asked_with_the_p
     assert seen['chat'] == [] and len(seen['own']) == 1 and len(t.posted) == 1
 
 
+def test_with_his_switch_off_the_log_and_the_count_say_persona_only(tmp_path):
+    t, _j, r, seen, log = world(tmp_path)
+    r.chat_on = lambda: False
+    go(r, jturn())
+    assert len(seen['chat']) == 1 and len(t.posted) == 1 and r.stats['jingyu_own'] == 1 and r.stats.get('jingyu_chat', 0) == 0
+    assert any('只带人设问的' in x for x in log.lines) and not any('带着主聊天的对话问的' in x for x in log.lines)
+    assert 'chat_on=self._chat_on' in MAIN
+
+
 def test_it_does_not_ride_the_rest_the_quiet_hours_or_the_chat_question_gates(tmp_path):
     class Decide:
         def route(self, turn):
@@ -292,6 +304,18 @@ def test_what_leaks_from_the_chat_is_asked_again_then_cut(tmp_path):
     go(r, jturn())
     sent = json.loads(t.posted[0][1])
     assert '医院' not in t.posted[0][1] and sent['note'] == '嗯' and r.stats['echo'] == 1, 'only the leaking field goes, the rest is sent'
+
+
+def test_the_echo_check_reads_all_the_lines_she_was_given_not_only_the_last_four(tmp_path):
+    old = ['主人：我上周在协和医院做了手术'] + [f'主人：第 {i} 句闲聊' for i in range(30)]       # an old private line, far before the last four
+    leak = json.dumps({'jy': [{'do': 'say', 'post': 'm1', 'text': '我主人上周在协和医院做了手术呢'}], 'note': '嗯'}, ensure_ascii=False)
+    t, _j, r, _s, _l = world(tmp_path / 'a', chat=leak, secret=old[-4:])
+    go(r, jturn())
+    assert '协和医院' in t.posted[0][1], 'the last-four reading would miss it (this is what the wide reading is for)'
+    t, _j, r, _s, _l = world(tmp_path / 'b', chat=leak, secret=['主人：晚安'], wide=old)
+    go(r, jturn())
+    assert '协和医院' not in t.posted[0][1] and r.stats['echo'] == 1
+    assert 'async def _owner_secret_wide' in MAIN and 'jingyu_secret=self._owner_secret_wide' in MAIN and 'n=ASK_CONTEXT_N' in MAIN
 
 
 # --- 不发出去：主聊天里什么都不多 ----------------------------------------------------------------------------------------

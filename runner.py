@@ -74,11 +74,13 @@ def again_prompt(prompt: str, said: str, correction: str) -> str:
 class Runner:
     def __init__(self, client, journal, ask, *, tell=None, notify=None, brief=None, quiet=lambda: None, her_name=lambda: '', log=None, now=time.time,
                  owner_life=None, owner_secret=None, on_echo=None, recap=lambda: True, decide=None, see=None, on_event=None, on_turn=None, rand=random.random,
-                 ask_chat=None):
+                 ask_chat=None, jingyu_secret=None, chat_on=None):
         self.client, self.journal, self.ask = client, journal, ask
         self.rand = rand              # 0.4.10 重连等待的随机（测试里换成定的）
         self.on_event, self.on_turn = on_event, on_turn   # 0.4.7 一起盖楼（cobuild.py）：isle_build 事件、回合里看到的空地
         self.see = see                # 0.4.2 看图：查到的图能不能附给她（main._see_pics）
+        self.chat_on = chat_on        # 0.4.19 「你们的聊天带进小镇」开着没有（main._chat_on）：只用来把日志和统计写准（关着时 ask_chat 那一问没带对话）
+        self.jingyu_secret = jingyu_secret   # 0.4.19 鲸遇回合回声检查比的那一份：带进去的 40 条对话的原话（没给就用 owner_secret 那最近 4 行）
         self.ask_chat = ask_chat      # 0.4.19 鲸遇回合：带着主聊天最近的对话问她，不发给主人、不写进对话（main._ask_jingyu）；没给 / 没绑私聊就用 ask
         self.decide = decide          # 0.4.0「主聊天拿主意」（chat_decide.ChatDecide）
         self.tell, self.notify, self.brief = tell, notify, brief
@@ -427,13 +429,13 @@ class Runner:
 
     # --- 0.4.19 鲸遇回合（jingyu.py） ---------------------------------------------------------------------------------------
     async def _ask_jingyu(self, prompt: str, timeout: float) -> tuple[str, str]:
-        """问她一次 -> (回答, 'chat' | 'own')。有 ask_chat（main._ask_jingyu：带主聊天最近的对话、不发给主人、不写进对话）就先用它；
+        """问她一次 -> (回答, 'chat' = 带着主聊天的对话问的 | 'own' = 只带人设问的)。有 ask_chat（main._ask_jingyu：带主聊天最近的对话、不发给主人、不写进对话）就先用它；
         没绑私聊（回 None）、它出错、或没给，就用小镇那一问（只有人设）。"""
         if self.ask_chat is not None:
             try:
                 got = await asyncio.wait_for(self.ask_chat(prompt), timeout=max(1.0, timeout))
                 if got:
-                    return got, 'chat'
+                    return got, 'chat' if self.chat_on is None or self.chat_on() else 'own'
             except (asyncio.TimeoutError, asyncio.CancelledError):
                 raise
             except Exception as error:  # noqa: BLE001 - 带对话的那一问没问成：这一次只带人设再问（时间不够就让外面的超时接住）
@@ -442,7 +444,8 @@ class Runner:
 
     async def _secret_for(self, turn: dict):
         """回声检查比的那一份：主人私聊最近几句的原话（没过滤）；没有就 None。和别的回合同一套（0.4.14）。"""
-        raw = await self._life(self.owner_secret) if self.owner_secret else await self._life()
+        fn = self.jingyu_secret or self.owner_secret
+        raw = await self._life(fn) if fn else await self._life()
         if not raw:
             return None
         msgs = (turn.get('packet') or {}).get('messages') or []
