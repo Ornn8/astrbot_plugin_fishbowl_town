@@ -24,8 +24,27 @@ SECRET = re.compile(r'(fbo_[A-Za-z0-9_-]{6,}|\bsk-[A-Za-z0-9_-]{8,})')
 PIC_PATH = re.compile(r'/isle/pic/[0-9a-f]{12}\.(jpg|png)$')
 PIC_BYTES = 1_500_000
 # 长轮询时告诉小镇这个程序还答哪几种回合（小镇 outside_turns.py advertise()）
-# 0.4.19 jingyu：鲸遇回合（jingyu.py）。不带 jingyu 的程序（旧版插件）收不到，小镇只给报了的发
+# 0.4.19 jingyu：鲸遇回合（jingyu.py）。不带 jingyu 的程序（旧版插件）收不到，小镇只给报了的发。
+# 取活时写 jingyu:N（J3 定的）：N = 她主人在插件配置里设的「一天刷几次鲸遇」（整数，默认 10，下限 1，不设上限）；每次取活都带；不带冒号小镇当 10，老小镇把它当不认识的种类忽略
 TURN_KINDS = 'activity,build,jingyu'
+JINGYU_DEFAULT_N = 10
+
+
+def jingyu_n(v) -> int:
+    """一天刷几次 -> kinds 里 jingyu 后面的数：读不出当 10，小于 1 当 1，四舍五入，不设上限。"""
+    if v is None or v == '' or isinstance(v, bool):
+        return JINGYU_DEFAULT_N
+    try:
+        x = float(str(v).strip())
+    except (TypeError, ValueError):
+        return JINGYU_DEFAULT_N
+    if x != x or x in (float('inf'), float('-inf')):
+        return JINGYU_DEFAULT_N
+    return max(1, min(2 ** 53 - 1, int(x + 0.5 if x >= 0 else 0)))
+
+
+def kinds_for(per_day) -> str:
+    return f'{TURN_KINDS}:{jingyu_n(per_day)}'
 
 
 def is_default_base(base) -> bool:
@@ -72,7 +91,8 @@ def closed(error) -> bool:
 
 class TownClient:
     def __init__(self, code: str, base: str = DEFAULT_BASE, user_agent: str = 'astrbot-fishbowl-town', session: aiohttp.ClientSession | None = None,
-                 log=None, now=time.monotonic):
+                 log=None, now=time.monotonic, jingyu_per_day=JINGYU_DEFAULT_N):
+        self.jingyu_per_day = jingyu_per_day         # 数或返回数的函数：每次取活时读，主人改了下一次就生效
         if not isinstance(code, str) or not code.strip():
             raise TownError('NO_CODE', 0, '还没填小镇接入码')
         self.auto = is_default_base(base)            # 默认地址：入口机，连不上时退回主站
@@ -205,7 +225,7 @@ class TownClient:
     # 长轮询：有回合立刻回，没有最多等 wait 秒。kinds=activity：她在码头、电玩城、小店……说的话也交给她自己写；
     # 0.4.4 build：鱼缸岛的建模回合（她自己用模型把楼写成形状清单，build.py）。不带 build 的程序收不到建模回合
     async def turns(self, wait: int = 25):
-        return await self.request('GET', 'turns', query={'wait': wait, 'kinds': TURN_KINDS}, timeout=wait + 10)
+        return await self.request('GET', 'turns', query={'wait': wait, 'kinds': kinds_for(self.jingyu_per_day() if callable(self.jingyu_per_day) else self.jingyu_per_day)}, timeout=wait + 10)
 
     async def answer(self, turn_id: str, answer: str):
         return await self.request('POST', 'turns/' + turn_id, body={'answer': answer}, timeout=10)

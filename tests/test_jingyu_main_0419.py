@@ -124,26 +124,21 @@ class Client:
         return {'ok': True, 'receipts': [{'do': jy[0]['do'], 'ok': True, 'text': '赞了'}], 'text': '办了 1 件'}
 
 
-def test_the_count_a_day_is_told_to_the_town_and_zero_is_fixed_and_said_once(tmp_path):
+def test_the_count_a_day_rides_in_the_poll_and_zero_is_fixed_and_said_once(tmp_path):
     t, _a, sent, _c = make(tmp_path / 'a', cfg={'jingyu_per_day': 0})
     t.client = Client()
-    run(t._push_jingyu())
-    assert t.client.calls == [('settings', {'jingyu_per_day': 1})]
+    assert t._jingyu_per_day() == (1, '「一天刷几次鲸遇」最少是 1，你填的是 0，已经按 1 算。')
+    run(t._note_jingyu())
+    assert t.client.calls == [], 'nothing is posted to settings: the number is in every poll'
     assert len(sent) == 1 and sent[0][0] == UMO and '「一天刷几次鲸遇」最少是 1，你填的是 0，已经按 1 算。' in str(sent[0][1].chain[0].text)
-    run(t._push_jingyu())
+    run(t._note_jingyu())
     assert len(sent) == 1, 'the same value is told once'
     t, _a, sent, _c = make(tmp_path / 'b', cfg={'jingyu_per_day': 500})
     t.client = Client()
-    run(t._push_jingyu())
-    assert t.client.calls == [('settings', {'jingyu_per_day': 500})] and sent == []
+    run(t._note_jingyu())
+    assert t._jingyu_per_day() == (500, '') and sent == []
     t, _a, sent, _c = make(tmp_path / 'c')                                    # not set: ten
-    t.client = Client()
-    run(t._push_jingyu())
-    assert t.client.calls == [('settings', {'jingyu_per_day': 10})]
-    t, _a, sent, _c = make(tmp_path / 'd')                                    # an old town does not know it: asked once, quietly
-    t.client = Client(fail=TownError('TOWN_BAD_REQUEST', 400))
-    run(t._push_jingyu())
-    assert len(t.client.calls) == 1 and sent == []
+    assert t._jingyu_per_day() == (10, '')
 
 
 def event(umo=UMO):

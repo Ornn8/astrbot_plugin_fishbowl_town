@@ -87,7 +87,8 @@ class FishbowlTown(Star):
             logger.info('[鱼缸小镇] 还没填小镇接入码（或开关关着），先不值班。')
             return
         try:
-            self.client = TownClient(code, str(self.config.get('base') or DEFAULT_BASE), user_agent=f'astrbot-fishbowl-town/{VERSION}', log=logger)
+            self.client = TownClient(code, str(self.config.get('base') or DEFAULT_BASE), user_agent=f'astrbot-fishbowl-town/{VERSION}', log=logger,
+                                      jingyu_per_day=lambda: self._jingyu_per_day()[0])
         except TownError as error:
             logger.warning(f'[鱼缸小镇] {error}')
             return
@@ -96,7 +97,7 @@ class FishbowlTown(Star):
                              owner_life=self._owner_life, owner_secret=self._owner_secret, jingyu_secret=self._owner_secret_wide, chat_on=self._chat_on, on_echo=self._on_echo, recap=self._recap_on, decide=self.decide, see=self._see_pics,
                              on_event=self._on_event, on_turn=self.cobuild.see_turn, ask_chat=self._ask_jingyu)
         self.runner.start()
-        self._push_task = asyncio.create_task(self._push_jingyu())     # 0.4.19 一天刷几次鲸遇：告诉小镇
+        self._push_task = asyncio.create_task(self._note_jingyu())     # 0.4.19 一天刷几次鲸遇：写在每次取活的 kinds 里（jingyu:N），这里只说一声、填小于 1 的提示一句
         logger.info('[鱼缸小镇] 开始在小镇值班（长轮询回合 + 每分钟读事件）')
         # 0.4.2 新手引导：已经在小镇过过日子的（本子里有事）是老用户，更新到这一版不再推；新住进来的，认好私聊就发一次
         if not self.journal.s.get('guide_told') and self.journal.s.get('journal'):
@@ -276,7 +277,7 @@ class FishbowlTown(Star):
     def _jingyu_per_day(self) -> tuple[int, str]:
         return per_day(self.config.get('jingyu_per_day'))
 
-    async def _push_jingyu(self):
+    async def _note_jingyu(self):
         n, fixed = self._jingyu_per_day()
         if fixed:
             logger.warning(f'[鱼缸小镇] {fixed}')
@@ -285,21 +286,8 @@ class FishbowlTown(Star):
                 self.journal.s['jingyu_fixed_told'] = told
                 self.journal.save()
                 await self._safe_notify(fixed)
-        for attempt in range(4):
-            try:
-                await self.client.settings({'jingyu_per_day': n})
-                logger.info(f'[鱼缸小镇] 一天刷几次鲸遇（{n} 次）已告诉小镇')
-                return
-            except TownError as error:
-                if not transient(error.code) or error.code == 'TOWN_OFF':     # 小镇还不认（旧小镇回 TOWN_BAD_REQUEST）：只在这边记着
-                    logger.debug(f'[鱼缸小镇] 小镇还不认「一天刷几次鲸遇」（{error.code}）')
-                    return
-                await asyncio.sleep(20 * (attempt + 1))
-            except asyncio.CancelledError:
-                raise
-            except Exception as error:  # noqa: BLE001 - 下一次值班再告诉
-                logger.debug(f'[鱼缸小镇] 告诉小镇一天刷几次鲸遇出错：{error!r}')
-                return
+        else:
+            logger.info(f'[鱼缸小镇] 一天刷几次鲸遇：{n} 次（取活时告诉小镇）')
 
     async def _safe_notify(self, text: str):
         try:

@@ -499,7 +499,7 @@ class Town:
                     'open': len(self.open_turns()), 'benched': time.time() < self.benched_until,
                     'outage_hits': getattr(self, 'outage_hits', 0), 'activities': getattr(self, 'activities', []),
                     'activity_ok': getattr(self, 'activity_ok', False), 'build_ok': getattr(self, 'build_ok', False), 'floors': getattr(self, 'floors', None), 'settings_calls': getattr(self, 'settings_calls', []), 'agency_turns': getattr(self, 'agency_turns', 0), 'blesses': getattr(self, 'blesses', 0), 'consents': getattr(self, 'consents', []), 'social_calls': self.social_calls, 'looks': self.looks, 'phone_sent': self.phone_sent, 'social_cents': self.social_cents, 'features': sorted(self.features), 'jingyu_ok': getattr(self, 'jingyu_ok', False), 'jingyu_runs': getattr(self, 'jingyu_runs', []),
-                    'jingyu_posts': getattr(self, 'jingyu_posts', []), 'jingyu_per_day': getattr(self, 'jingyu_per_day', None)}
+                    'jingyu_posts': getattr(self, 'jingyu_posts', []), 'jingyu_per_day': getattr(self, 'jingyu_per_day', None), 'jingyu_n': getattr(self, 'jingyu_n', None)}
 
 
 NEW_GET = {'record': 'record', 'receipts': 'receipts', 'social': 'social', 'week': 'week', 'room': 'room', 'album': 'album', 'phone': 'phone', 'jingyu': 'jingyu'}
@@ -690,7 +690,9 @@ def make_handler(town: Town):
             route = u.path[len('/town/api/outside/'):]
             if route == 'turns':
                 town.activity_ok = 'activity' in ','.join(q.get('kinds', [])).split(',')
-                town.jingyu_ok = 'jingyu' in ','.join(q.get('kinds', [])).split(',')    # 0.4.19 鲸遇回合: the poll says kinds=activity,build,jingyu
+                jy_kinds = [k for k in ','.join(q.get('kinds', [])).split(',') if k == 'jingyu' or k.startswith('jingyu:')]    # 0.4.19 鲸遇回合: the poll says kinds=activity,build,jingyu:N (N = her owner's 一天刷几次)
+                town.jingyu_ok = bool(jy_kinds)
+                town.jingyu_n = jy_kinds[0].partition(':')[2] if jy_kinds else None
                 town.build_ok = 'build' in ','.join(q.get('kinds', [])).split(',')   # 11-21 建模回合: the poll says kinds=activity,build
                 try:
                     wait = max(0.0, min(25.0, float(q.get('wait', ['25'])[0])))

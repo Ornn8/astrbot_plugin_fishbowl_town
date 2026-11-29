@@ -44,7 +44,7 @@ def test_the_poll_says_the_program_answers_activity_and_build_turns():
         return {'turns': []}
     c.request = request
     asyncio.run(c.turns(25))
-    assert seen == [('GET', 'turns', {'wait': 25, 'kinds': 'activity,build,jingyu'}, 35)]
+    assert seen == [('GET', 'turns', {'wait': 25, 'kinds': 'activity,build,jingyu:10'}, 35)]
 
 
 def test_helpers_time_limit_characters_budget_prompt():
