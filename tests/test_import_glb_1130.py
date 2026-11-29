@@ -363,6 +363,27 @@ def test_a_recipe_version_never_sends_own_and_an_old_town_signature_still_works(
     run(flow())
 
 
+def test_a_recipe_build_that_the_island_charged_a_review_line_for_still_shows_that_line_and_an_old_quote_stays_cut_at_eight(tmp_path):
+    town = OwnTown()
+    cb, *_ = make_cb(tmp_path, town=town)
+    nine = [f'第 {k} 行' for k in range(1, 9)] + ['贴图审核 2 张：每张 3 鲸币，共 6 鲸币']
+    old = [f'第 {k} 行' for k in range(1, 10)]
+    town.reply = [{'ok': True, 'build_id': 'b-1', 'quote': {'coin': 90, 'upkeep_day_coin': 2, 'lines': nine}}, {'ok': True, 'build_id': 'b-2', 'quote': {'coin': 90, 'upkeep_day_coin': 2, 'lines': old}}]
+
+    async def flow():
+        await cb.start('L-0107')
+        await cb.make(RECIPE)                                # 配方的楼，不带 own；岛上因为带贴图多算了审核费
+        cb.observe_owner(OWNER, '交吧')
+        t = (await cb.submit(OWNER))['text']
+        assert town.builds[-1]['own'] is False and '贴图审核 2 张：每张 3 鲸币，共 6 鲸币' in t and '第 8 行' in t
+        await cb.make(RECIPE)
+        cb.observe_owner(OWNER, '交吧')
+        t = (await cb.submit(OWNER))['text']
+        assert '第 8 行' in t and '第 9 行' not in t          # 没有新的两行：和以前一样只给前 8 行
+
+    run(flow())
+
+
 def test_going_back_to_a_recipe_version_sends_without_own_and_back_to_the_import_with_it(tmp_path):
     town = OwnTown()
     cb, *_ = make_cb(tmp_path, town=town)

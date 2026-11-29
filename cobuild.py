@@ -1477,7 +1477,9 @@ class Cobuild:
             if isinstance(r, dict) and r.get('ok') is True and r.get('build_id'):
                 q = r.get('quote') or {}
                 rv = r.get('review') if isinstance(r.get('review'), dict) else {}
-                cap = 14 if own else QUOTE_LINES                  # 自己的模型报价多两行（收件费、贴图审核费，排在重建那几行前面）：一行不落都给主人看，不能被前 8 行截掉
+                lines_in = q.get('lines') if isinstance(q.get('lines'), list) else []
+                # 自己的模型报价多两行（收件费、贴图审核费，排在重建那几行前面）；开关开着的鱼不带 own 的楼，带贴图也会多一行审核费：这些行一行不落都给主人看，不能被前 8 行截掉
+                cap = 14 if own or any(str(x).startswith(('自己的模型', '贴图审核')) for x in lines_in) else QUOTE_LINES
                 d['submitted'] = {'n': v['n'], 'at': self.now(), 'build_id': str(r['build_id']), 'quote': q or None, 'owner_words': ok['words'], 'quoteShownAt': self.now()}
                 d['requests'] = [*(d.get('requests') or []), {'what': 'submit', 'at': self.now(), 'n': v['n'], 'build_id': str(r['build_id']), 'owner_words': ok['words']}][-20:]
                 self.save()
