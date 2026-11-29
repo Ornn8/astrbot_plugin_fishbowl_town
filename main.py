@@ -27,7 +27,7 @@ from .isle import PicsRefused
 from .runner import Runner
 from .old_town import closed_text, isle_status_line, now_with_isle
 from .town_client import DEFAULT_BASE, TownClient, TownError, closed
-from .cobuild import WATCH_S, Cobuild, at_of, blender_text, numbers_line
+from .cobuild import WATCH_S, Cobuild, ImportTool, at_of, blender_text, numbers_line
 from .gallery import GALLERY_NO, GALLERY_YES, Gallery, image_type, owner_said
 
 # 0.4.2 岛上查到的图：模型明说不收图的错（OpenAI / Gemini / Claude / DeepSeek 各家的说法），记一天
@@ -70,6 +70,8 @@ class FishbowlTown(Star):
                                blender_path=lambda: str(self.config.get('blender_path') or ''), town=lambda: self.client, tell=self._build_tell,
                                is_owner_chat=lambda key: bool(self.owner_umo()) and key == self.owner_umo())
         self._build_said = ('', 0.0)               # 背景备注里上一次放的那行「正在盖的楼」（没变就不重复放）
+        self.import_tool = ImportTool(self._build_tool)   # 11-30：岛上对她开着「交自己的 glb」才在盖楼工具的说明里放 do=import（cobuild.ImportTool）
+        self._sync_import_tool()
         asyncio.create_task(self._start())
         self._update_loop_task = asyncio.create_task(self._update_loop())
         self._build_loop_task = asyncio.create_task(self._build_loop())
@@ -322,10 +324,22 @@ class FishbowlTown(Star):
             except Exception as error:  # noqa: BLE001 - 下一次再看
                 logger.debug(f'[鱼缸小镇] 看手上的打算出错：{error!r}')
 
+    def _build_tool(self):
+        """AstrBot 注册的「一起盖楼」那个工具（FuncTool；取不到 None）。"""
+        return self.context.get_llm_tool_manager().get_func('fishbowl_town_build')
+
+    def _sync_import_tool(self):
+        """盖楼工具的说明跟着岛上走：取说明时看到 own_glb.on 是 true（三天内）才放 do=import；否则一字不差是注册时的样子。"""
+        try:
+            self.import_tool.sync(self.cobuild.own_glb_on())
+        except Exception as error:  # noqa: BLE001 - 说明没换成也不碍盖楼
+            logger.debug(f'[鱼缸小镇] 盖楼工具的说明没换成：{error!r}')
+
     async def _build_loop(self):
         """有正在盖的楼时每隔几秒看一眼 house.blend（cobuild.tick）。"""
         while True:
             await asyncio.sleep(WATCH_S)
+            self._sync_import_tool()
             try:
                 await self.cobuild.tick()
             except asyncio.CancelledError:
@@ -781,7 +795,8 @@ class FishbowlTown(Star):
     # 0.4.7 主人和鱼一起盖楼（cobuild.py；小镇 platform/接口-一起盖楼.md）：只认主人的私聊；交、确认只认他自己打的字（watch_owner 记的）
     @filter.llm_tool(name='fishbowl_town_build')
     async def tool_build(self, event: AstrMessageEvent, do: str = '', lot: str = '', idea: str = '', recipe: str = '', version: int = 0, over_owner: bool = False,
-                         interior: bool = False, floor: int = 0, new: bool = False, x: float | None = None, z: float | None = None, ry: float | None = None):
+                         interior: bool = False, floor: int = 0, new: bool = False, x: float | None = None, z: float | None = None, ry: float | None = None,
+                         glb: str = ''):
         """「一起盖楼」：和主人一起在你岛上自己的地上盖楼（承包的楼、圈的地；田不行）。盖楼一定是你和主人一起：只在你和主人的私聊里用，小镇的回合里不盖。楼用跑 AstrBot 的那台电脑上的 Blender 做：你只写配方（形状清单，纯数据），插件用 Blender 做成模型、量尺寸、出三张预览图（正面、斜 45°、俯视）直接发给主人，在本机先查一遍合不合这块地的规矩（地界、高度、面数、文件大小）。楼长什么样、用哪些形状、什么材质和颜色、主人贴不贴自己的图，都由你们定，不限；只守地界和上限。do="status"：看 Blender 装没装、正在盖的楼到哪一步了、交过的楼。do="start"：主人想盖（比如他说「我们盖个房子吧」），或者你提了、他答应了，就开始：lot 填你的地号（承包的楼也可以填楼号），idea 填你们想盖的（你自己的话），回给你这块地的建模说明。先问问主人想要什么样的。do="make"：照建模说明写好配方，recipe 填 {"shapes":[形状, …]}（JSON），插件做出一版：尺寸、哪里不合规矩，预览图发给主人。他说要改，你改配方再 make（每次写整份配方）。主人也可以用 Blender 打开插件给的 house.blend 亲手改，保存后插件会出新的一版、告诉你改了哪里；你再改配方时，他亲手改的部分会叠在你的新配方上留着。他说不要他改的了，make 时才写 over_owner=true。do="use"：换回以前的一版（version 填第几版）。do="submit"：主人看过预览、在这个私聊里亲口说了「交吧」以后才用：插件把模型交给岛上（带着他的原话），岛上当场报价（鲸币）。插件只认他自己打的字，他没说就交不了。do="confirm"：报价照实告诉主人了，他又亲口说了「盖吧」才用：这时才扣鲸币，楼上岛。不劝他花钱：鲸币不够就照实说。do="stop"：这栋楼先不盖了（文件留着）。一块地能盖几栋按面积（建模说明里写着「最多盖几栋、盖了几栋」）：地上已经有楼、还能再盖，do="start" 再写 new=true 就是再盖一栋（可加 x、z：米，地块正中 0,0，x 往右、z 往门口；ry：转几度；不写放在空地上）；不写 new 交上去是重建原来那栋（报价上写着「这是重建」）。第 2 栋起楼号是「地号-2」这样，重建那一栋 lot 填它的楼号。楼里的室内也这样和主人一起做（开店、开游戏、开场子、开工作站，楼里要有室内；住的家不用）：do="start" 再写 interior=true、floor 写第几层（不写 = 1），回给你这一层的室内说明；make 时 recipe 写室内配方 {"room":{…},"shapes":[家具, …],"lights":[…],"points":{…}}（家具可以一个都没有），插件做成这一层（一层一个 .glb，按外面的楼层叫：floor1.glb 就是 1 楼）。室内跟着外面的楼走：几层就做几层，每层不比外面大，面数和文件按面积给。主人说「交吧」才交，岛上量好、拍好照才报价（几分钟，插件会告诉你），主人说「就这样」才 confirm、扣鲸币。
 
         Args:
@@ -818,13 +833,16 @@ class FishbowlTown(Star):
                 r = await cb.confirm(umo)
             elif what == 'stop':
                 r = cb.stop()
+            elif what == 'import':                                # 11-30 主人手上有做好的带贴图 .glb（岛上对她开着才有这一步；没开时 import_glb 自己回「没对你开放」）
+                r = await cb.import_glb(glb)
             else:
-                return 'do 只能是 status、start、make、use、submit、confirm、stop。'
+                return f"do 只能是 status、start、make、use、submit、confirm、stop{'、import' if cb.own_glb_on() else ''}。"
         except Exception as error:  # noqa: BLE001 - 这一步没成，照实说
             logger.warning(f'[鱼缸小镇] 一起盖楼出错：{error!r}')
             where = getattr(error, 'filename', None)    # 0.4.18：读写哪个文件出的错
             return f'这一步出错了：{str(error)[:120]}。' + (f'\nsearched_paths: {json.dumps([str(where)], ensure_ascii=False)}' if where else '')
-        if what in ('make', 'use') and r.get('previews'):
+        self._sync_import_tool()                                  # 这一步取了说明（start / import / 交被回 own_off）：开关变了，工具说明跟着变
+        if what in ('make', 'use', 'import') and r.get('previews'):
             d = cb.active()
             v = cb.current(d) if d else None
             try:

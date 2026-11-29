@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import json
 import ntpath
@@ -34,7 +35,8 @@ import threading
 import time
 import unicodedata
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
+from urllib.request import url2pathname
 
 from .town_client import TownError
 
@@ -97,6 +99,14 @@ def at_of(x=None, z=None, ry=None) -> dict | None:
 # room.json（GET isle/interior_guide），同一个脚本 --room 做成 floorN.glb，「交吧」交上岛（POST isle/interior），岛上量好、拍好照才报价
 # （插件每分钟问一次 GET isle/interiors），「就这样」才确认（POST isle/interior/confirm）。交楼时配方里的正门（numbers.door）一起交。
 INSIDE_LINE = '室内跟着外面的楼走：几层就做几层，每层不比外面大，面数和文件按面积给'
+# 11-30 主人手上有做好的、带贴图的 .glb（主人 11-29「对，要支持」；小镇 feat/1130-upload-glb，和 DSH do=import 同一套）：do="import" 收拾成一版，「交吧」交上去时带 own=1。
+# 只有取说明（GET isle/build_guide）回包里 own_glb.on 是 true 才对她显示；关着（或旧小镇没有这一栏）时工具说明、报错和以前一字不差。
+OWN_FRESH_S = 3 * 24 * 3600      # 取说明时看到「对你开着」的，工具说明里最多放这么久的 do=import（再取一次说明才续；import 自己每次都先问岛上）
+GLB_IN_MB = 64                   # 交上来的原始 .glb 最多多大（岛上 in_mb；取说明的 limits.in_mb 有就用那个）
+OWN_TOOL_NOTE = '主人手上有做好的、带贴图的 .glb：do="import"、glb 填它在这台电脑上的路径（不用写配方），插件用 Blender 收拾、出预览图给主人，他说「交吧」才交；报价里会多收件费和每张贴图的审核费。'
+OWN_TOOL_DO = ' / import'
+OWN_TOOL_GLB = 'do=import：做好的 .glb 在这台电脑上的路径（贴图要打包在 .glb 里面）'
+OWN_OFF_HELP = '主人手上的模型还可以替进 house.blend（建模说明里「他有现成 glb」那段），不走这条路。'
 POLL_S = 60                    # 交上去的室内：多久问一次岛上量好了没有
 OUT_MAX = 4 * 1024 * 1024
 
@@ -596,6 +606,54 @@ def file_uri(p) -> str:
     return 'file:///' + quote(str(p).replace('\\', '/').lstrip('/'), safe='/:')
 
 
+def by_zh(v) -> str:
+    """这一版是谁做的：配方、主人在 Blender 里亲手改的、收拾主人给的 .glb（11-30）。"""
+    by = (v or {}).get('by')
+    return '主人亲手改的' if by == 'owner' else '主人给的 .glb' if by == 'import' else '你的配方'
+
+
+def glb_peek(path) -> dict:
+    """11-30：.glb 的头和 JSON 块看一眼（不进 Blender）：{images: 几张图, external: 几张是外链（没打进 .glb 里）}。读不出 = {}，不拦，交给 Blender 和岛上。"""
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(20)
+            if len(head) < 20 or head[:4] != b'glTF':
+                return {}
+            size, kind = int.from_bytes(head[12:16], 'little'), head[16:20]
+            if kind != b'JSON' or size <= 0 or size > 8 * 1024 * 1024:
+                return {}
+            doc = json.loads(f.read(size).decode('utf-8'))
+    except (OSError, ValueError):
+        return {}
+    imgs = [x for x in (doc.get('images') or []) if isinstance(x, dict)] if isinstance(doc, dict) else []
+    return {'images': len(imgs), 'external': len([x for x in imgs if isinstance(x.get('uri'), str) and not x['uri'].startswith('data:')])}
+
+
+class ImportTool:
+    """11-30：「一起盖楼」工具说明里的 do=import，只在岛上对她开着（own_glb.on）时才放：说明末尾一句 + do 多一个 import + 一个 glb 参数。
+    关着 = 一字不差回到注册时的样子（description / parameters 都是 AstrBot 从 docstring 读出来的原样）。get_tool() 给 AstrBot 注册的那个工具（没有 None）。"""
+
+    def __init__(self, get_tool):
+        self.get_tool, self.tool, self.base = get_tool, None, None
+
+    def sync(self, on: bool) -> bool:
+        tool = self.get_tool()
+        if tool is None or not hasattr(tool, 'description') or not isinstance(getattr(tool, 'parameters', None), dict):
+            return False
+        if tool is not self.tool or self.base is None:       # 插件重载是一个新的工具：重新记它的原样
+            self.tool, self.base = tool, (tool.description, copy.deepcopy(tool.parameters))
+        desc, params = self.base
+        params = copy.deepcopy(params)
+        if on:
+            props = params.setdefault('properties', {})
+            if isinstance(props.get('do'), dict):
+                props['do']['description'] = str(props['do'].get('description') or '') + OWN_TOOL_DO
+            props['glb'] = {'type': 'string', 'description': OWN_TOOL_GLB}
+            desc = f'{desc}\n{OWN_TOOL_NOTE}'
+        tool.description, tool.parameters = desc, params
+        return True
+
+
 OFF = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着），这会儿盖不了楼。'
 ASK_OWNER = '主人看过、在这个私聊里明确说了「交吧」，再用 do="submit" 交给岛上（插件只认他自己在这里打的字）。'
 NO_PUSH = '照实告诉主人就好，不要劝他换鲸币或者充值。'
@@ -670,6 +728,41 @@ class Cobuild:
             self._say('info', f'找 Blender 出错：{error!r}')
         self._found_at = self.now()
         return self._found
+
+    # ---- 11-30 主人自己做好的 .glb：岛上对她开没开（取说明的 own_glb），开了才在工具说明里放 do=import ----
+    def own_glb_on(self) -> bool:
+        o = self.data.get('own_glb')
+        try:
+            age = self.now() - float((o or {}).get('at') or 0)
+        except (TypeError, ValueError):
+            return False
+        return isinstance(o, dict) and o.get('on') is True and age < OWN_FRESH_S
+
+    def _own_seen(self, g, save: bool = True) -> bool:
+        """取说明回包里的 own_glb 记一笔：{on, limits, fee_coin}；没带这一栏（旧小镇）或 on 不是 true = 关。-> 开没开。"""
+        o = g.get('own_glb') if isinstance(g, dict) else None
+        on = isinstance(o, dict) and o.get('on') is True
+        self.data['own_glb'] = {'on': on, 'at': self.now(), **({k: o[k] for k in ('limits', 'fee_coin') if isinstance(o.get(k), dict)} if on else {})}
+        if save:
+            self.save()
+        return on
+
+    def own_line(self) -> str:
+        """取说明时 own_glb.on 是 true：do=import 怎么走（只在这时放进 do=start 的回话里；岛上给的线有就写，没有不写）。"""
+        lim = (self.data.get('own_glb') or {}).get('limits')
+        lim = lim if isinstance(lim, dict) else {}
+
+        def n(k):
+            v = lim.get(k)
+            return num(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+        bits = [f"贴图最多 {n('images')} 张" if n('images') else '', f"图片加起来不超过 {n('image_mb')} MB" if n('image_mb') else '',
+                f"节点不超过 {n('nodes')} 个" if n('nodes') else '', f"材质不超过 {n('materials')} 个" if n('materials') else '']
+        fm = [str(x).upper() for x in lim.get('formats') or [] if isinstance(x, str) and x]
+        if fm:
+            bits.append(f"贴图只收 {' / '.join(fm)}")
+        return ('主人手上有做好的、带贴图的 .glb 的话，不用写配方：do="import"、glb 填它在这台电脑上的路径（贴图要打包在 .glb 里面），插件用 Blender 收拾一遍、出三张预览图给主人，'
+                '他看过、说了「交吧」才用 do="submit" 交；自己的模型报价里会多收件费和每张贴图的审核费，贴图要过岛上的审核。'
+                + (f"岛上的线：{'、'.join(x for x in bits if x)}。" if any(bits) else ''))
 
     def active(self):
         a = self.data.get('active')
@@ -787,7 +880,8 @@ class Cobuild:
         d['current'] = v['n']
 
     def version_text(self, d, v, head: str = '') -> str:
-        by = '主人在 Blender 里亲手改的' if v.get('by') == 'owner' else '照你的配方做的，叠上了主人亲手改的那一层' if has_layer(v.get('layer')) else '照你的配方做的'
+        by = ('主人在 Blender 里亲手改的' if v.get('by') == 'owner' else '收拾主人给的 .glb 做的' if v.get('by') == 'import'
+              else '照你的配方做的，叠上了主人亲手改的那一层' if has_layer(v.get('layer')) else '照你的配方做的')
         probs = v.get('problems') or []
         lines = [head or f"第 {v['n']} 版做好了（{by}{'，Blender 用了 ' + str(num(v['secs'])) + ' 秒' if v.get('secs') else ''}）。",
                  f"尺寸：{numbers_line(v.get('numbers'))}。",
@@ -876,6 +970,8 @@ class Cobuild:
             self.save()
             return {'failed': True, 'text': f"主人改过的 .blend 插件读不出来：{'；'.join(r['why'])}。文件还在（{wf}），改好再存一次。\n{self.files_line(d, b)}"}
         v = self._version(r['result'], n, 'owner', base_v and base_v['n'])
+        if (base_v or {}).get('own'):                  # 11-30：他改的是收拾过的自己的 .glb：改完还是他自己的模型（交上去还带 own）
+            v['own'] = True
         v['layer'] = (spec if has_layer(spec) else None) if spec else ((base_v or {}).get('layer') or None)   # 没记下来：先照旧那一层
         v['changes'] = changes_line((prev or {}).get('numbers'), v['numbers'])
         v['edit'] = layer_line(spec)
@@ -915,7 +1011,7 @@ class Cobuild:
             await self.poll_inside(d, True)
         if d:
             v = self.current(d)
-            now = (f"现在是第 {v['n']} 版（{'主人亲手改的' if v.get('by') == 'owner' else '你的配方'}），{numbers_line(v.get('numbers'))}；"
+            now = (f"现在是第 {v['n']} 版（{by_zh(v)}），{numbers_line(v.get('numbers'))}；"
                    f"{'还有 ' + str(len(v['problems'])) + ' 处不合规矩' if v.get('problems') else '能交'}") if v else '还没做出第一版'
             lines.append(f"正在和主人{'做' if self.is_in(d) else '盖'} {self.where(d)}{'（再盖一栋）' if d.get('addnew') else ''}{'（' + clip(d['idea'], 60) + '）' if d.get('idea') else ''}：{now}。")
             if has_layer(d.get('layer')):
@@ -994,7 +1090,8 @@ class Cobuild:
             if g.get('code') == 'closed':
                 return self._out(f"鱼缸岛这会儿没对你开：{clip(g.get('text'), 160)}")
             return self._out(f"这会儿取不到 {lid} 的建模说明：{clip(g.get('text'), 160) or '岛上没回'}。过一会儿再试。")
-        more = addnew is True                                        # 一块地几栋（小镇 11-25）：在这块地上再盖一栋，和重建原来那栋是两份草稿
+        own_on = self._own_seen(g, save=False)                       # 11-30：岛上对她开着「交自己的 glb」才有 do=import（下面的 save 一起存）
+        more = addnew is True                                       # 一块地几栋（小镇 11-25）：在这块地上再盖一栋，和重建原来那栋是两份草稿
         d = next((x for x in self.data['drafts'].values() if not self.is_in(x) and x.get('lot') == lid and not x.get('placed') and not x.get('ended')
                   and (x.get('addnew') is True) == more), None)
         if d is None:
@@ -1023,6 +1120,7 @@ class Cobuild:
             f"开始和主人在 {d['lotName'] + '（' + lid + '）' if d['lotName'] and d['lotName'] != lid else lid + ' '}上一起"
             f"{'再盖一栋了（交上去岛上再查这块地还能不能盖、放不放得下' + where_at + '）' if more else '盖楼了'}{'（接着上次的第 ' + str(v['n']) + ' 版）' if v else ''}。先问问主人想要什么样的（几层、什么样子、有没有院子……他也可以发参考图），再照下面的建模说明写配方，用 do=\"make\" 交给插件做出来。",
             '这里只要形状清单：recipe 填 {"shapes":[形状, …]}（可以带 "defs"）。' + self.images_line(d) + '做好的楼由插件交，主人在这里说了「交吧」才交、说了「盖吧」才确认，你不用写 confirm_build。',
+            *([self.own_line()] if own_on else []),                 # 11-30：只在岛上对她开着时才有这一行（关着的回话和以前一字不差）
             '', '【建模说明】', str(g.get('text') or '（岛上没给说明）').strip()]), self.previews_of(d, v) if v else [])
 
     async def _start_inside(self, c, lid, idea, floor) -> dict:
@@ -1200,7 +1298,7 @@ class Cobuild:
             return self._out('现在没有在盖的楼。')
         v = self.version_of(d, version)
         if not v or not (self.vdir(d, v['n']) / 'house.blend').exists():
-            have = '、'.join(f"第 {x['n']} 版（{'主人改的' if x.get('by') == 'owner' else '配方'}）" for x in d.get('versions') or []) or '还没有'
+            have = '、'.join(f"第 {x['n']} 版（{'主人改的' if x.get('by') == 'owner' else '主人给的 .glb' if x.get('by') == 'import' else '配方'}）" for x in d.get('versions') or []) or '还没有'
             return self._out(f'没有第 {clip(version, 6)} 版。有的：{have}。')
         async with self._q():
             sync = await self._settled(d)        # 他刚改的先存成一版，不被换掉
@@ -1209,9 +1307,119 @@ class Cobuild:
             self._sync_work(d, v)
             self.shown(d, v)
             self.save()
-            head = f"换回第 {v['n']} 版了（{'主人亲手改的' if v.get('by') == 'owner' else '你的配方'}）。"
+            head = f"换回第 {v['n']} 版了（{by_zh(v)}）。"
             pre = f"（主人刚改的存成了第 {sync['version']['n']} 版，留着。）\n" if sync.get('changed') else ''
             return self._out(pre + self.version_text(d, v, head), self.previews_of(d, v))
+
+    @staticmethod
+    def _glb_source(glb, d=None) -> dict:
+        """11-30 do=import 的 glb 参数 -> {path, size} | {why}。认 Windows「复制为路径」带的引号和 file:// ；只收 .glb（文件头是 glTF）、不超过岛上收的大小。"""
+        raw = str(glb or '').strip().strip('"\'“”‘’「」').strip()
+        if raw[:7].lower() == 'file://':
+            raw = url2pathname(urlparse(raw).path)
+        if not raw:
+            return {'why': 'glb 要填 .glb 文件在这台电脑上的路径（比如 D:\\models\\house.glb）：主人说了放在哪就用那个，不确定就问他。'}
+        p = Path(os.path.expanduser(raw))
+        try:
+            ok, size = p.is_file(), (p.stat().st_size if p.is_file() else 0)
+        except OSError:
+            ok, size = False, 0
+        if not ok:
+            return {'why': f'这台电脑上没有这个文件：{clip(raw, 160)}。请主人确认路径（含文件名）。\n' + searched_line([raw], [p.name], [p.name])}
+        if p.suffix.lower() != '.glb':
+            return {'why': f'{clip(p.name, 60)} 不是 .glb。这里只收 .glb：别的格式（.gltf / .fbx / .obj）先在 Blender 里导出成 glTF Binary (.glb)，再来。'}
+        try:
+            mx = float(((d or {}).get('limits') or {}).get('in_mb') or GLB_IN_MB)
+        except (TypeError, ValueError):
+            mx = GLB_IN_MB
+        if size > mx * 1048576:
+            return {'why': f'{clip(p.name, 60)} 有 {num(size / 1048576)} MB，岛上最多收 {num(mx)} MB：减面、缩贴图后重新导出。'}
+        try:
+            with open(p, 'rb') as f:
+                head = f.read(4)
+        except OSError as error:
+            return {'why': f'读不了这个文件：{clip(getattr(error, "strerror", None) or error, 80)}。\n' + searched_line([str(p)], [p.name], [p.name])}
+        if head != b'glTF':
+            return {'why': f'{clip(p.name, 60)} 不是 .glb 文件（文件头不对，可能是改了后缀的别的文件）。请主人在 Blender 里重新导出成 glTF Binary (.glb)。'}
+        return {'path': p, 'size': size}
+
+    async def import_glb(self, glb='') -> dict:
+        """11-30 主人手上有做好的、带贴图的 .glb（do="import"）：复制进草稿目录 → 插件自带的 recipe_to_blend.py --from-glb 在 Blender 里收拾一遍
+        （house.blend + house.glb + 三张预览图 + 量尺寸，本机查规矩）→ 出一版（by: import，记着这是主人自己的模型）。交上去还是 do="submit"（他说「交吧」，带 own=1）。
+        每次先问岛上这条路对她还开不开（GET isle/build_guide 的 own_glb.on）：关了就什么都不做。"""
+        d = self.active()
+        if not d:
+            return self._out('还没开始盖：先用 do="start"、lot 填地号，取到这块地的尺寸和上限，再用 do="import"。')
+        if self.is_in(d):
+            return self._out('do="import" 只收楼的外壳；室内还是照室内说明写配方、用 do="make" 做（一层一份）。')
+        if d.get('placed'):
+            return self._out('这栋楼已经盖好了。要再盖，用 do="start" 选一块地重新开始。')
+        c = self.town()
+        if c is None:
+            return self._out(OFF)
+        try:
+            g = await c.isle_build_guide(d['lot'])
+        except TownError as error:
+            return self._out(self._town_fail(error, '取这块地的建模说明'))
+        if not isinstance(g, dict) or g.get('ok') is not True:
+            g = g if isinstance(g, dict) else {}
+            return self._out(f"这会儿取不到 {d['lot']} 的建模说明，查不了自己的 glb 这条路对你还开不开：{clip(g.get('text'), 160) or '岛上没回'}。过一会儿再试。")
+        if not self._own_seen(g):
+            return self._out(f'自己的 glb 这条路这会儿没对你开放（什么都没收拾、没交）。{OWN_OFF_HELP}')
+        src = self._glb_source(glb, d)
+        if src.get('why'):
+            return self._out(src['why'])
+        if not self.lot_json(d).exists() and isinstance(g.get('lot_json'), dict):
+            self._write_json(self.lot_json(d), g['lot_json'])
+        if not self.lot_json(d).exists():
+            return self._out('还没拿到这块地的尺寸和上限，插件查不了：先用 do="start" 再取一次建模说明。')
+        b = await self.blender()
+        if not b.get('ok'):
+            return self._out(f"{blender_text(b, str(self.blender_path() or ''))}\n没有能用的 Blender，这个 .glb 收拾不了。")
+        async with self._q():
+            sync = await self._settled(d)        # 他刚改的先存成一版，不被换掉
+            if sync.get('changed'):
+                self.shown(d, sync['version'])
+            n = self._next_n(d)
+            vd = self.vdir(d, n)
+            vd.mkdir(parents=True, exist_ok=True)
+            own, jo = vd / 'own.glb', vd / 'result.json'
+
+            def fail(why, what='这个 .glb 没收拾成'):
+                shutil.rmtree(vd, ignore_errors=True)
+                return self._out(f"{what}：\n" + '\n'.join(f'- {w}' for w in why) + '\n改好、重新导出以后再用 do="import" 交一次。\n' + self.files_line(d, b))
+
+            try:
+                await asyncio.to_thread(shutil.copyfile, src['path'], own)
+                sha = await asyncio.to_thread(self._hash, own)
+            except OSError as error:
+                return fail([f'复制不进草稿目录：{clip(getattr(error, "strerror", None) or error, 80)}'])
+            r = await self.run(b['path'], ['--from-glb', own, '--out-blend', vd / 'house.blend', '--out-glb', vd / self.glb_name(d), '--previews', vd,
+                                           *self._lot_args(d), '--json-out', jo], json_out=str(jo))
+            if not r['ok']:
+                return fail(r['why'])
+            cur = self.current(d)
+            v = self._version(r['result'], n, 'import', cur and cur['n'])
+            v['own'], v['layer'] = True, None
+            v['glb'] = {'name': clip(src['path'].name, 60), 'kb': round(src['size'] / 1024), 'sha': sha[:12]}
+            d['layer'] = None
+            self._add(d, v)
+            self._sync_work(d, v)
+            self.shown(d, v)
+            self.save()
+            tex = (v['numbers'] or {}).get('textures')
+            k = len(tex) if isinstance(tex, list) else 0
+            self._say('info', f"盖楼：{d['lot']} 第 {n} 版（收拾主人给的 .glb，{k} 张贴图，{r['result'].get('secs') or '?'} 秒）")
+            self._note(f"你和主人把他做好的 .glb（{v['glb']['name']}）收拾成了 {self.where(d)} 的第 {n} 版")
+            peek = glb_peek(own)
+            fee = (self.data.get('own_glb') or {}).get('fee_coin')
+            fee = fee if isinstance(fee, dict) else {}
+            up, rv = fee.get('upload'), fee.get('review_per_texture')
+            more = [f"主人给的是 {v['glb']['name']}（{v['glb']['kb']} KB），插件用 Blender 收拾了一遍（贴图缩到岛上的线以内），{'里面 ' + str(k) + ' 张贴图' if k else '没带贴图'}。",
+                    f"提醒：里面有 {peek['external']} 张贴图是外链（没打进 .glb 里），岛上会换成 1 像素的纯色。让主人在 Blender 里导出成 glTF Binary (.glb) 再来。" if peek.get('external') else '',
+                    ('自己的模型交上去，报价里会多两项：' + f"收件费 {num(up)} 鲸币、贴图审核每张 {num(rv)} 鲸币" + (f"（这个 {k} 张）" if k else '') + '；贴图没过审核就不报价、不扣。')
+                    if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (up, rv)) else '自己的模型交上去，报价里会多收件费和每张贴图的审核费；贴图没过审核就不报价、不扣。']
+            return self._out(self.version_text(d, v) + '\n' + '\n'.join(x for x in more if x), self.previews_of(d, v))
 
     def _consent(self, key, since, what, say: str = '', yes=None, no=None) -> dict:
         """0.4.15：say / yes / no 给画廊试画用（「画吧」，gallery.py），别的用法不变。"""
@@ -1256,21 +1464,29 @@ class Cobuild:
                 return self._out(ok['why'])
             door = (v.get('numbers') or {}).get('door')          # 0.4.9：配方里的正门一起交（岛上再查门外走不走得到）
             high = (v.get('numbers') or {}).get('door_high')     # 0.4.15：建造脚本量的门离地多高一起交，门在楼上岛上照它退；这一版没量出门交 {}（岛上不提醒升级）
+            own = v.get('own') is True                           # 11-30：这一版是主人自己做的 .glb（收拾过的，或者他在它上面又改过）：交上去带 own=1
             try:
                 r = await c.isle_build(d['lot'], d.get('idea') or '', ok['words'], glb.read_bytes(), door=door if isinstance(door, dict) else None,
                                        door_high=high if isinstance(high, dict) else {},
-                                       **({'addnew': True, 'at': d.get('at')} if d.get('addnew') is True else {}))   # 一块地几栋：再盖一栋带 new / at
+                                       **({'addnew': True, 'at': d.get('at')} if d.get('addnew') is True else {}),   # 一块地几栋：再盖一栋带 new / at
+                                       **({'own': True} if own else {}))
             except TownError as error:
                 return self._out(self._town_fail(error, '交楼'))
+            if own and isinstance(r, dict) and r.get('code') == 'own_off':
+                self._own_seen(None)                             # 岛上说这条路关了：工具说明里的 do=import 也收回去
             if isinstance(r, dict) and r.get('ok') is True and r.get('build_id'):
                 q = r.get('quote') or {}
+                rv = r.get('review') if isinstance(r.get('review'), dict) else {}
+                cap = 14 if own else QUOTE_LINES                  # 自己的模型报价多两行（收件费、贴图审核费，排在重建那几行前面）：一行不落都给主人看，不能被前 8 行截掉
                 d['submitted'] = {'n': v['n'], 'at': self.now(), 'build_id': str(r['build_id']), 'quote': q or None, 'owner_words': ok['words'], 'quoteShownAt': self.now()}
                 d['requests'] = [*(d.get('requests') or []), {'what': 'submit', 'at': self.now(), 'n': v['n'], 'build_id': str(r['build_id']), 'owner_words': ok['words']}][-20:]
                 self.save()
                 self._note(f"你和主人把 {d.get('lotName') or d['lot']} 上的楼（第 {v['n']} 版）交上岛了，报价 {num(q.get('coin'))} 鲸币（主人说「{clip(ok['words'], 40)}」）")
                 return self._out('\n'.join(x for x in [
                     f"交上去了（主人的原话「{clip(ok['words'], 60)}」一起存在楼上），岛上量好了：{num(q.get('coin'))} 鲸币，每天物业 {num(q.get('upkeep_day_coin'))} 鲸币{'（是重建：换掉原来那栋）' if q.get('rebuild') else '（在这块地上再盖一栋）' if q.get('new') else ''}。",
-                    ('怎么算的：' + '；'.join(clip(x, 80) for x in q['lines'][:QUOTE_LINES])) if isinstance(q.get('lines'), list) and q['lines'] else '',   # 0.4.9：一项一项都给
+                    ('怎么算的：' + '；'.join(clip(x, 80) for x in q['lines'][:cap])) if isinstance(q.get('lines'), list) and q['lines'] else '',   # 0.4.9：一项一项都给
+                    (f"贴图审核过了（{num(rv.get('textures'))} 张）：上面的价已经算上了收件费和审核费，主人说「盖吧」时一起扣。"
+                     if own and rv.get('state') == 'ok' and rv.get('textures') else ''),
                     ('岛上的提醒：' + '；'.join(clip(x, 80) for x in r['notes'][:3])) if isinstance(r.get('notes'), list) and r['notes'] else '',
                     '把价钱照实告诉主人；他在这里明确说了「盖吧」，再用 do="confirm"，那时才扣鲸币、楼上岛。他不说就不用管，什么都不扣。'] if x))
             return self._out(self._refused(r, '交'))
@@ -1465,6 +1681,14 @@ class Cobuild:
             return f'岛上要主人的原话：{text}'
         if code == 'not_glb':
             return f'岛上读不了这个模型：{text}'
+        if code == 'own_off':                         # 11-30 交自己的 glb：开关没对她开着
+            return f"{text or '自己的 glb 这条路还没对你开放'}（什么都没交、没扣）。{OWN_OFF_HELP}"
+        if code == 'review_refused':                  # 贴图没过审核：第几张、为什么，一条一条；不报价、不扣钱
+            probs = [clip(x, 160) for x in r['problems'][:6]] if isinstance(r.get('problems'), list) and r['problems'] else [text]
+            return ('贴图没过岛上的审核（没报价、什么都没扣）：\n' + '\n'.join(f'- {x}' for x in probs if x)
+                    + '\n照实告诉主人是第几张、为什么；换掉那张图（或者去掉它）、重新导出 .glb，再用 do="import" 收拾一次，他说交了再交。')
+        if code == 'review_unavailable':              # 审核这会儿做不成：不报价、不放行，让他过几分钟再交
+            return f"贴图审核这会儿没做成（不是主人的贴图有问题；没报价、什么都没扣）：{text or '岛上的看图检查没答上来'}。过几分钟再用 do=\"submit\" 交一次。"
         return f"岛上没{'收' if what == '交' else '确认'}：{text or code or '没说原因'}"
 
     @staticmethod
