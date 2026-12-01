@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT.parent))
 
 from astrbot_plugin_fishbowl_town import context_note, prompts  # noqa: E402
 from astrbot_plugin_fishbowl_town.bridge import (echo_check, echo_index, life_from_history, recap_game, recap_lines,  # noqa: E402
-                                                 recap_visit, scrub_life, text_hits)
+                                                 recap_visit, scrub_life, scrub_text, text_hits)
 from astrbot_plugin_fishbowl_town.journal import Journal  # noqa: E402
 from astrbot_plugin_fishbowl_town.runner import Runner  # noqa: E402
 
@@ -187,3 +187,16 @@ def test_a_new_recap_reaches_his_next_message_without_waiting_the_ten_minutes_an
         back = await note.for_turn('me')                               # he is back after hours: the full block carries the new one only
         assert '- 牌局：猜拳：阿鲸赢了' in back and '阿鲸来找你' not in back, back
     asyncio.run(scenario())
+
+
+def test_island_numbers_survive_the_scrub_and_are_not_an_echo_but_a_real_number_next_to_one_still_goes():
+    """反馈 #99：楼号 B-0348 这类岛上的号不是主人的私事——scrub 不换成「（一串数字）」，回声检查也不算说漏；旁边真的长数字照旧。"""
+    for ref in ('B-0348', 'L-1146', 'A-0001', 'P-13', 'F-15_10', 's_f83fff30', 'B-0348-2F'):
+        assert scrub_text(f'去 {ref} 门口等我') == f'去 {ref} 门口等我', ref
+    assert scrub_text('去 B-0348 门口，我的电话 13800138000') == '去 B-0348 门口，我的电话 （一串数字）'
+    assert scrub_text('QQ 12345678 和 B-0348 都别说') == 'QQ （一串数字） 和 B-0348 都别说'
+    assert scrub_text('她住 AB-0348 和 B-0348X') == '她住 AB-（一串数字） 和 B-（一串数字）X'   # 不是岛上的号的写法照旧当数字串
+    idx = echo_index(['主人：我房间 B-0348 的门牌，卡号 20261201 别告诉别人'])
+    assert '0348' not in idx['digits'] and '20261201' in idx['digits']
+    assert text_hits('我去 B-0348 门口等你', idx) == []
+    assert text_hits('卡号是 20261201', idx) == ['20261201']

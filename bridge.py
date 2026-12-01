@@ -13,6 +13,9 @@ from .events import is_meet, meet_place
 
 ECHO_RUN = 6          # 连着几个汉字一样算说漏
 DIGITS_RUN = 4        # 几位以上的数字一样算说漏
+# 0.4.19（反馈 #99，和 DSH 0.9.24 一样）：岛上的号（楼号 B-0348、地号 L-1146、拍卖号 A-0001、田号 P-13 / F-15_10、店号 s_f83fff30）是岛上公开的地址，不是主人的私事。
+# 以前这里把 B-0348 里的 4 位数当成 QQ 号 / 手机号换成「（一串数字）」，她写的「去 B-0348 门口等」到小镇会话里只剩「B-（一串数字）」；回声检查也把答案里的 B-0348 当成说漏了主聊天的数字。两处都放过岛上的号。
+ISLE_REF = re.compile(r'(?<![\w-])(?:[BLAPOF]-\d{2,5}(?:[-_][0-9A-Za-z]{1,4})?|s_[0-9a-f]{8})(?![\w-])')
 LIFE_MAX = 400        # 带进小镇的主聊天内容一共多少字
 LIFE_LINES = 4
 LIFE_DAYS = 3
@@ -68,11 +71,18 @@ def life_from_history(history, *, updated_at: float = 0, now: float | None = Non
 
 def scrub_text(text) -> str:
     """一段话去掉网址、邮箱、@谁、4 位以上的数字串（scrub_life 每行用的同一套；0.4.14 起「小镇打算」、主人托的话也过一遍）。"""
-    body = str(text if text is not None else '')
+    kept: list = []
+
+    def _keep(m):
+        kept.append(m.group(0))
+        return f'\x01{len(kept) - 1}\x02'
+
+    body = ISLE_REF.sub(_keep, str(text if text is not None else ''))   # 岛上的号先收起来，最后原样放回
     body = re.sub(r'https?://\S+', '（链接）', body, flags=re.I)
     body = re.sub(r'[\w.+-]+@[\w-]+\.[\w.-]+', '（邮箱）', body)
     body = re.sub(r'[@＠][^\s，。！？、,.!?]{1,20}', '（某人）', body)
-    return re.sub(r'\d[\d\s-]{2,}\d', lambda x: '（一串数字）' if len(re.sub(r'\D', '', x.group(0))) >= DIGITS_RUN else x.group(0), body).strip()
+    body = re.sub(r'\d[\d\s-]{2,}\d', lambda x: '（一串数字）' if len(re.sub(r'\D', '', x.group(0))) >= DIGITS_RUN else x.group(0), body)
+    return re.sub(r'\x01(\d+)\x02', lambda x: kept[int(x.group(1))], body).strip()
 
 
 def scrub_life(lines, *, max_chars: int = LIFE_MAX) -> list:
@@ -110,7 +120,7 @@ def echo_index(private_lines, *, allow: str = '') -> dict:
             w = h[i:i + ECHO_RUN]
             if w not in allowed:
                 runs.add(w)
-        for d in re.findall(r'\d{4,}', body):
+        for d in re.findall(r'\d{4,}', ISLE_REF.sub(' ', body)):   # 岛上的号（B-0348）里的数字不算主人的私事
             if d not in str(allow):
                 digits.add(d)
     return {'runs': runs, 'digits': digits, 'empty': not runs and not digits}
@@ -125,7 +135,7 @@ def text_hits(text, index) -> list:
         w = h[i:i + ECHO_RUN]
         if w in index['runs'] and w not in found:
             found.append(w)
-    for d in re.findall(r'\d{4,}', str(text if text is not None else '')):
+    for d in re.findall(r'\d{4,}', ISLE_REF.sub(' ', str(text if text is not None else ''))):
         if d in index['digits'] and d not in found:
             found.append(d)
     return found
