@@ -138,6 +138,50 @@ def build_jingyu_hold_again(found: list) -> str:
     return f"刚才的回答里有你要先停住、等你自己一句的事：{'；'.join(found)}。把它去掉（不写那一件），话里也别答应；别的照旧，只输出那一段 JSON。"
 
 
+def json_objects(text) -> list:
+    """回答里所有顶层的 JSON 对象，按出现的先后。"""
+    s = re.sub(r'```(?:json)?', '', str(text or ''), flags=re.I)
+    out: list = []
+    frm = 0
+    while True:
+        start = s.find('{', frm)
+        if start < 0:
+            break
+        depth, in_str, esc, end = 0, False, False, -1
+        for i in range(start, len(s)):
+            c = s[i]
+            if in_str:
+                if esc:
+                    esc = False
+                elif c == '\\':
+                    esc = True
+                elif c == '"':
+                    in_str = False
+                continue
+            if c == '"':
+                in_str = True
+            elif c == '{':
+                depth += 1
+            elif c == '}':
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end < 0:
+            frm = start + 1
+            continue
+        try:
+            obj = json.loads(s[start:end + 1])
+            if isinstance(obj, dict):
+                out.append(obj)
+                frm = end + 1
+                continue
+        except ValueError:
+            pass
+        frm = start + 1
+    return out
+
+
 def read_jingyu(turn: dict, raw) -> dict:
     """她的回答 -> {answer, why, n}。answer 是交给小镇的 JSON 字符串，读不了是 None；why = 'empty' | 'unreadable'。
     jy 最多 3 件（多的截掉）、只留对象；jy 写成一个对象的当一件；note 原样交（J1：小镇只记给主人在客户端「今天」页看，不发到聊天里）；别的字段（phone……）原样不动。"""
@@ -145,7 +189,10 @@ def read_jingyu(turn: dict, raw) -> dict:
     text = str(raw or '').strip()
     if not text:
         return {'answer': None, 'why': 'empty', 'n': 0}
-    obj = extract_json(text)
+    # 模型把思考也写进了回答文字（先草稿、再定稿）：要最后那个带 jy / phone / note 的对象（定稿），不是第一个（草稿）；一个都没有再取最后一个对象（{}）
+    allobj = json_objects(text)
+    keyed = [o for o in allobj if 'jy' in o or 'phone' in o or 'note' in o]
+    obj = keyed[-1] if keyed else (allobj[-1] if allobj else extract_json(text))
     if obj is None:
         return {'answer': None, 'why': 'unreadable', 'n': 0}
     out = dict(obj)

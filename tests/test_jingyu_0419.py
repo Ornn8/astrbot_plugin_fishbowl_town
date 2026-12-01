@@ -488,3 +488,13 @@ def test_phone_is_called_jingyu_wherever_she_or_he_reads_it():
                 left.append((name, ln[:60]))
     assert left == [], left
     assert PR.hold_check('agency', json.dumps({'phone': {'to': 'y', 'meet': {'place': 'cafe'}}}), ['promise'])[0] == ['用鲸遇约人见面']
+
+
+def test_a_draft_then_final_answer_takes_the_last_object_with_jy_phone_or_note():
+    nl = chr(10)
+    draft = '先想想。草稿：' + json.dumps({'jy': [{'do': 'hi', 'to': '果冻', 'text': '草稿'}], 'note': '草稿'}, ensure_ascii=False) + nl + nl + '定稿：' + json.dumps({'jy': [{'do': 'hi', 'to': '果冻', 'text': '定稿'}], 'note': '定稿'}, ensure_ascii=False)
+    assert json.loads(JY.read_jingyu(jturn(), draft)['answer'])['jy'][0]['text'] == '定稿'
+    assert JY.read_jingyu(jturn(), '想了想，例如 {"do":"no","to":"名字"}，还是什么都不做：{}')['answer'] == '{}'
+    assert JY.read_jingyu(jturn(), '{"jy":[]} 举例 {"do":"like"}')['answer'] == '{}'
+    tricky = json.dumps({'jy': [{'do': 'say', 'post': 'm1', 'text': '带 {花括号} 和 "引号"'}]}, ensure_ascii=False)
+    assert json.loads(JY.read_jingyu(jturn(), '前面有字 ' + tricky)['answer'])['jy'][0]['text'] == '带 {花括号} 和 "引号"'
