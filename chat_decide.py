@@ -18,9 +18,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import re
 import time
+
+from astrbot.api import logger
 
 from .isle import stops_of, stops_text
 from .journal import WAKE, wish_receipt
@@ -251,7 +252,7 @@ class ChatDecide:
         chat_on() -> 「你们的聊天带进小镇」开着、不在停用期（0.4.14：关着就不附在他的话后面问，那一问也不带对话）。"""
         self.j, self.ask_main, self.home_umo, self.idle_s, self.config = journal, ask_main, home_umo, idle_s, config
         self.chat_on = chat_on
-        self.log = log or logging.getLogger('fishbowl_town')
+        self.log = log or logger
         self.now = now
         self.busy = False
         self.piggy: dict | None = None      # {umo, situation, at, sent}

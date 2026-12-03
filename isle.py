@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import re
 import time
+
+from astrbot.api import logger
 
 READ_MAX = 3
 READ_TEXT_MAX = 1500
@@ -250,7 +251,7 @@ def build_read_followup(read: dict, text: str, left: int, code: dict | None = No
 class Isle:
     def __init__(self, client, journal, log=None):
         self.client, self.journal = client, journal
-        self.log = log or logging.getLogger('fishbowl_town')
+        self.log = log or logger
         self._fetching: asyncio.Future | None = None
 
     def _have(self) -> dict:

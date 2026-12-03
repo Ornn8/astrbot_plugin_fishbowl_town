@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import random
 import re
 import time
+
+from astrbot.api import logger
 
 from . import events as ev
 from .chat_decide import NOTE_EXECUTED
@@ -88,7 +89,7 @@ class Runner:
         self.owner_life, self.on_echo, self.recap_on = owner_life, on_echo, recap   # 0.3.0 两边是同一个她
         self.owner_secret = owner_secret   # 0.4.14 回声检查比的那一份：没过滤的原话（没给就用带进去的那份）
         self.life_refs: dict = {}   # 已经带过「你和主人最近的事」的那几局（一局只在第一轮带）
-        self.log = log or logging.getLogger('fishbowl_town')
+        self.log = log or logger
         self.now = now
         self.isle = Isle(client, journal, self.log)   # 0.4.2 鱼缸岛：规矩按版本存一份 + 先查再出手
         self.seen: dict = {}
