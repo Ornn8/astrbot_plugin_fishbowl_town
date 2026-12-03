@@ -648,13 +648,38 @@ class ImportTool:
             props = params.setdefault('properties', {})
             if isinstance(props.get('do'), dict):
                 props['do']['description'] = str(props['do'].get('description') or '') + OWN_TOOL_DO
-            props['glb'] = {'type': 'string', 'description': OWN_TOOL_GLB}
+            had = props.get('glb') if isinstance(props.get('glb'), dict) else {}
+            say = str(had.get('description') or '')
+            props['glb'] = {**had, 'type': 'string', 'description': f'{say}；{OWN_TOOL_GLB}' if say else OWN_TOOL_GLB}
             desc = f'{desc}\n{OWN_TOOL_NOTE}'
         tool.description, tool.parameters = desc, params
         return True
 
 
 OFF = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着），这会儿盖不了楼。'
+# ---- 0.4.20 车模（do=car）：字照协调 12-03 过的原文，和 DSH 0.9.25 一样 ----
+CAR_PATH_TEXT = 'glb 要填主人那个车模 .glb 在主人电脑上的完整路径（比如 C:\\Users\\…\\Desktop\\car.glb）。不知道在哪，就问问主人。'
+CAR_CHANGED_TEXT = '文件和刚才给主人看的那份不一样了：先把这一份给主人看过，主人说「交吧」再传。'
+CAR_NO_FEES = '造车时按岛上的价扣。'
+
+
+def car_quote_text(name: str, size: int, guide) -> str:
+    """第一次的回话。价钱和天数照岛上 guide 当时回的填；没给价钱表就说照岛上的价。"""
+    g = guide if isinstance(guide, dict) else {}
+    f = g.get('fees') if isinstance(g.get('fees'), dict) else {}
+    inc = f.get('included') if isinstance(f.get('included'), dict) else {}
+
+    def n(v):
+        return num(v, 2) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    reg, base, up, tex, tris, kb = (n(f.get('register_coin')), n(f.get('base_coin')), n(f.get('upload_coin')), n(f.get('review_per_texture_coin')),
+                                    n(inc.get('tris')), n(inc.get('kb')))
+    days = n(g.get('keep_days'))
+    fees = (f'造车用这个外观号时才扣：登记费 {reg} 鲸币，车模起步 {base} 鲸币，收件存档 {up} 鲸币，每张贴图审核 {tex} 鲸币，超过 {tris} 面或 {num(kb / 1024)} MB 的部分另加。'
+            if None not in (reg, base, up, tex, tris, kb) else CAR_NO_FEES)
+    return (f"车模文件看到了：{name}（{num(size / 1048576, 2)} MB）。传上去不扣钱：岛上量尺寸和面数、审核贴图，过了给一个外观号{f'，{days} 天内有效' if days is not None else ''}。{fees}\n"
+            '把这些告诉主人；主人在这里亲口说了「交吧」，再用一次 do="car"（同一个 glb 路径）。')
+
+
 ASK_OWNER = '主人看过、在这个私聊里明确说了「交吧」，再用 do="submit" 交给岛上（插件只认他自己在这里打的字）。'
 NO_PUSH = '照实告诉主人就好，不要劝他换鲸币或者充值。'
 SHOWN = '三张预览图（正面、斜 45°、俯视）插件已经直接发到你们的私聊里了，主人看得到；你看不到图，照尺寸和他说的来。'
@@ -1342,6 +1367,75 @@ class Cobuild:
         if head != b'glTF':
             return {'why': f'{clip(p.name, 60)} 不是 .glb 文件（文件头不对，可能是改了后缀的别的文件）。请主人在 Blender 里重新导出成 glTF Binary (.glb)。'}
         return {'path': p, 'size': size}
+
+    async def car(self, key='', glb='') -> dict:
+        """0.4.20 do=car：主人做好的车模 .glb 传上岛。第一次只看文件、读岛上的规矩和价钱给主人；主人在看到以后亲口说了「交吧」，同一个文件再来一次才传。
+        路径是她写的，所以和 do=import 一样只认 .glb、认文件头。不用 Blender；岛上回什么话原样给。"""
+        c = self.town()
+        if c is None:
+            return self._out(OFF)
+        raw = str(glb or '').strip().strip('"\'“”').strip()
+        if raw.lower().startswith('file://'):
+            raw = url2pathname(urlparse(raw).path)
+        if not raw:
+            return self._out(CAR_PATH_TEXT)
+        p = Path(os.path.abspath(os.path.expanduser(raw)))
+        try:
+            there, size = p.is_file(), (p.stat().st_size if p.is_file() else 0)
+        except OSError:
+            there, size = False, 0
+        if not there:
+            return self._out(f'找不到这个文件：{clip(p, 160)}。请主人确认路径（要写到 .glb 文件本身）。\n' + searched_line([str(p)], [p.name], [p.name]))
+        if p.suffix.lower() != '.glb':
+            return self._out(f'车模只收 .glb（{clip(p.name, 60)} 不是）：请主人在 Blender 里导出成 .glb。')
+        try:
+            with open(p, 'rb') as fh:
+                head = fh.read(12)
+        except OSError:
+            head = b''
+        if len(head) < 12 or head[:4] != b'glTF' or int.from_bytes(head[4:8], 'little') != 2:
+            return self._out(f'{clip(p.name, 60)} 不是一个能读的 .glb（文件头不对）：请主人重新导出一份。')
+        async with self._q():
+            try:
+                g = await c.isle_car_looks()
+            except TownError as error:
+                return self._out(self._car_fail(error))
+            guide = g.get('guide') if isinstance(g, dict) and isinstance(g.get('guide'), dict) else None
+            if not isinstance(g, dict) or g.get('ok') is False or not guide or guide.get('on') is not True:
+                said = (g.get('text') if isinstance(g, dict) else '') or (guide or {}).get('text')
+                return self._out(str(said) if said else self._refused(g, '交'))
+            try:
+                mx = float((guide.get('limits') or {}).get('in_mb') or GLB_IN_MB)
+            except (TypeError, ValueError, AttributeError):
+                mx = GLB_IN_MB
+            if size > mx * 1048576:
+                return self._out(f'这个车模有 {num(size / 1048576)} MB，岛上最多收 {num(mx)} MB：请主人减面、减贴图再导出一份。')
+            data = p.read_bytes()
+            sha = hashlib.sha256(data).hexdigest()
+            seen = self.data.get('car') if isinstance(self.data.get('car'), dict) and self.data['car'].get('file') == str(p) else None
+            if not seen or seen.get('sha') != sha:
+                self.data['car'] = {'file': str(p), 'sha': sha, 'shownAt': self.now()}
+                self.save()
+                return self._out((CAR_CHANGED_TEXT + '\n' if seen else '') + car_quote_text(p.name, size, guide))
+            ok = self._consent(key, float(seen.get('shownAt') or 0), '交车模')
+            if ok.get('why'):
+                return self._out(ok['why'])
+            try:
+                r = await c.isle_car_look(ok['words'], data, p.name)
+            except TownError as error:
+                return self._out(self._car_fail(error))
+            r = r if isinstance(r, dict) else {}
+            if r.get('ok') is True:
+                self.data['car'] = None
+                self.save()
+            self._say('info', f"车模：{p.name}（{round(size / 1024)} KB）交上去，岛上回 {r.get('code') or r.get('ok')} {r.get('look') or ''}")
+            return self._out(str(r.get('text')) if r.get('text') else self._refused(r, '交'))
+
+    def _car_fail(self, error) -> str:
+        """连不上 / 小镇回绝：小镇带了原话的照原话，别的沿用交楼那几句。"""
+        if getattr(error, 'code', '') == 'TOWN_RATE_LIMITED' and getattr(error, 'reason', ''):
+            return str(error.reason)
+        return self._town_fail(error, '交车模')
 
     async def import_glb(self, glb='') -> dict:
         """11-30 主人手上有做好的、带贴图的 .glb（do="import"）：复制进草稿目录 → 插件自带的 recipe_to_blend.py --from-glb 在 Blender 里收拾一遍

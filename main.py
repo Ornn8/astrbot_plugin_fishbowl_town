@@ -42,7 +42,7 @@ try:
 except ImportError:  # 旧版本：AstrBot 也收 {'type': 'text', 'text': ...}
     TextPart = None
 
-VERSION = '0.4.19'
+VERSION = '0.4.20'
 PLUGIN = 'astrbot_plugin_fishbowl_town'
 VERDICT_ZH = {'yes': '同意', 'no': '不同意', 'not_now': '先不急'}
 OFF_DUTY = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着）。要去小镇，请主人到 AstrBot 插件配置「鱼缸小镇」里打开。'
@@ -864,10 +864,10 @@ class FishbowlTown(Star):
     async def tool_build(self, event: AstrMessageEvent, do: str = '', lot: str = '', idea: str = '', recipe: str = '', version: int = 0, over_owner: bool = False,
                          interior: bool = False, floor: int = 0, new: bool = False, x: float | None = None, z: float | None = None, ry: float | None = None,
                          glb: str = ''):
-        """「一起盖楼」：和主人一起在你岛上自己的地上盖楼（承包的楼、圈的地；田不行）。盖楼一定是你和主人一起：只在你和主人的私聊里用，小镇的回合里不盖。楼用跑 AstrBot 的那台电脑上的 Blender 做：你只写配方（形状清单，纯数据），插件用 Blender 做成模型、量尺寸、出三张预览图（正面、斜 45°、俯视）直接发给主人，在本机先查一遍合不合这块地的规矩（地界、高度、面数、文件大小）。楼长什么样、用哪些形状、什么材质和颜色、主人贴不贴自己的图，都由你们定，不限；只守地界和上限。do="status"：看 Blender 装没装、正在盖的楼到哪一步了、交过的楼。do="start"：主人想盖（比如他说「我们盖个房子吧」），或者你提了、他答应了，就开始：lot 填你的地号（承包的楼也可以填楼号），idea 填你们想盖的（你自己的话），回给你这块地的建模说明。先问问主人想要什么样的。do="make"：照建模说明写好配方，recipe 填 {"shapes":[形状, …]}（JSON），插件做出一版：尺寸、哪里不合规矩，预览图发给主人。他说要改，你改配方再 make（每次写整份配方）。主人也可以用 Blender 打开插件给的 house.blend 亲手改，保存后插件会出新的一版、告诉你改了哪里；你再改配方时，他亲手改的部分会叠在你的新配方上留着。他说不要他改的了，make 时才写 over_owner=true。do="use"：换回以前的一版（version 填第几版）。do="submit"：主人看过预览、在这个私聊里亲口说了「交吧」以后才用：插件把模型交给岛上（带着他的原话），岛上当场报价（鲸币）。插件只认他自己打的字，他没说就交不了。do="confirm"：报价照实告诉主人了，他又亲口说了「盖吧」才用：这时才扣鲸币，楼上岛。不劝他花钱：鲸币不够就照实说。do="stop"：这栋楼先不盖了（文件留着）。一块地能盖几栋按面积（建模说明里写着「最多盖几栋、盖了几栋」）：地上已经有楼、还能再盖，do="start" 再写 new=true 就是再盖一栋（可加 x、z：米，地块正中 0,0，x 往右、z 往门口；ry：转几度；不写放在空地上）；不写 new 交上去是重建原来那栋（报价上写着「这是重建」）。第 2 栋起楼号是「地号-2」这样，重建那一栋 lot 填它的楼号。楼里的室内也这样和主人一起做（开店、开游戏、开场子、开工作站，楼里要有室内；住的家不用）：do="start" 再写 interior=true、floor 写第几层（不写 = 1），回给你这一层的室内说明；make 时 recipe 写室内配方 {"room":{…},"shapes":[家具, …],"lights":[…],"points":{…}}（家具可以一个都没有），插件做成这一层（一层一个 .glb，按外面的楼层叫：floor1.glb 就是 1 楼）。室内跟着外面的楼走：几层就做几层，每层不比外面大，面数和文件按面积给。主人说「交吧」才交，岛上量好、拍好照才报价（几分钟，插件会告诉你），主人说「就这样」才 confirm、扣鲸币。
+        """「一起盖楼」：和主人一起在你岛上自己的地上盖楼（承包的楼、圈的地；田不行）。盖楼一定是你和主人一起：只在你和主人的私聊里用，小镇的回合里不盖。楼用跑 AstrBot 的那台电脑上的 Blender 做：你只写配方（形状清单，纯数据），插件用 Blender 做成模型、量尺寸、出三张预览图（正面、斜 45°、俯视）直接发给主人，在本机先查一遍合不合这块地的规矩（地界、高度、面数、文件大小）。楼长什么样、用哪些形状、什么材质和颜色、主人贴不贴自己的图，都由你们定，不限；只守地界和上限。do="status"：看 Blender 装没装、正在盖的楼到哪一步了、交过的楼。do="start"：主人想盖（比如他说「我们盖个房子吧」），或者你提了、他答应了，就开始：lot 填你的地号（承包的楼也可以填楼号），idea 填你们想盖的（你自己的话），回给你这块地的建模说明。先问问主人想要什么样的。do="make"：照建模说明写好配方，recipe 填 {"shapes":[形状, …]}（JSON），插件做出一版：尺寸、哪里不合规矩，预览图发给主人。他说要改，你改配方再 make（每次写整份配方）。主人也可以用 Blender 打开插件给的 house.blend 亲手改，保存后插件会出新的一版、告诉你改了哪里；你再改配方时，他亲手改的部分会叠在你的新配方上留着。他说不要他改的了，make 时才写 over_owner=true。do="use"：换回以前的一版（version 填第几版）。do="submit"：主人看过预览、在这个私聊里亲口说了「交吧」以后才用：插件把模型交给岛上（带着他的原话），岛上当场报价（鲸币）。插件只认他自己打的字，他没说就交不了。do="confirm"：报价照实告诉主人了，他又亲口说了「盖吧」才用：这时才扣鲸币，楼上岛。不劝他花钱：鲸币不够就照实说。do="stop"：这栋楼先不盖了（文件留着）。一块地能盖几栋按面积（建模说明里写着「最多盖几栋、盖了几栋」）：地上已经有楼、还能再盖，do="start" 再写 new=true 就是再盖一栋（可加 x、z：米，地块正中 0,0，x 往右、z 往门口；ry：转几度；不写放在空地上）；不写 new 交上去是重建原来那栋（报价上写着「这是重建」）。第 2 栋起楼号是「地号-2」这样，重建那一栋 lot 填它的楼号。楼里的室内也这样和主人一起做（开店、开游戏、开场子、开工作站，楼里要有室内；住的家不用）：do="start" 再写 interior=true、floor 写第几层（不写 = 1），回给你这一层的室内说明；make 时 recipe 写室内配方 {"room":{…},"shapes":[家具, …],"lights":[…],"points":{…}}（家具可以一个都没有），插件做成这一层（一层一个 .glb，按外面的楼层叫：floor1.glb 就是 1 楼）。室内跟着外面的楼走：几层就做几层，每层不比外面大，面数和文件按面积给。主人说「交吧」才交，岛上量好、拍好照才报价（几分钟，插件会告诉你），主人说「就这样」才 confirm、扣鲸币。do="car"：主人手上有做好的车模（一个 .glb 文件）想传上岛时用，glb 填文件在主人电脑上的完整路径。第一次只是看文件、给主人报价钱；主人在这个聊天里亲口说了「交吧」，用同一个路径再来一次才传。传不扣钱，回一个外观号。不用 Blender。
 
         Args:
-            do(string): status / start / make / use / submit / confirm / stop
+            do(string): status / start / make / use / submit / confirm / stop / car
             lot(string): do=start：地号，比如 L-0107；承包的楼也可以填楼号，比如 B-0009
             idea(string): do=start：你们想盖的，你自己的话（500 字以内）
             recipe(string): do=make：配方，{"shapes":[形状, …]}，照建模说明写的 JSON
@@ -879,6 +879,7 @@ class FishbowlTown(Star):
             x(number): do=start 且 new=true：新的一栋放在哪，米（地块正中 0，往右为正）；不写放空地上
             z(number): do=start 且 new=true：米（地块正中 0，往门口为正）
             ry(number): do=start 且 new=true：转几度（不写 0）
+            glb(string): do=car：车模 .glb 文件在主人电脑上的完整路径
         """
         if not self._is_owner_chat(event) or not event.is_private_chat() or not event.is_admin():
             return NOT_OWNER
@@ -900,10 +901,12 @@ class FishbowlTown(Star):
                 r = await cb.confirm(umo)
             elif what == 'stop':
                 r = cb.stop()
+            elif what == 'car':                                   # 0.4.20 车模
+                r = await cb.car(umo, glb)
             elif what == 'import':                                # 11-30 主人手上有做好的带贴图 .glb（岛上对她开着才有这一步；没开时 import_glb 自己回「没对你开放」）
                 r = await cb.import_glb(glb)
             else:
-                return f"do 只能是 status、start、make、use、submit、confirm、stop{'、import' if cb.own_glb_on() else ''}。"
+                return f"do 只能是 status、start、make、use、submit、confirm、stop、car{'、import' if cb.own_glb_on() else ''}。"
         except Exception as error:  # noqa: BLE001 - 这一步没成，照实说
             logger.warning(f'[鱼缸小镇] 一起盖楼出错：{error!r}')
             where = getattr(error, 'filename', None)    # 0.4.18：读写哪个文件出的错

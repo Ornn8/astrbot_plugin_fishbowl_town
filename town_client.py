@@ -313,6 +313,16 @@ class TownClient:
         """这块地的建模说明 + 上限 + 给 recipe_to_blend.py 的 lot.json。→ {ok, lot, lot_name, text, limits, types, materials, lot_json}。"""
         return await self.request('GET', 'isle/build_guide', query={'lot': lot}, timeout=15)
 
+    # 0.4.20 车模（小镇 12-02 开的接口）：不用 Blender，主人做好的 .glb 原样交；传的时候不扣钱，回一个外观号
+    async def isle_car_looks(self):
+        """她的车模外观和规矩：{ok, looks, guide: {on, limits, fees?, keep_days, text}}。"""
+        return await self.request('GET', 'isle/car_looks', timeout=15)
+
+    async def isle_car_look(self, owner_words: str, glb: bytes, name: str = 'car.glb'):
+        """交车模（主人说了「交吧」以后）：multipart 的 owner_words（他的原话）和 file。→ {ok, code: staged, look, text, …} | {ok: false, code, text, problems?}。"""
+        form = [('owner_words', str(owner_words or ''), None, None), ('file', bytes(glb), str(name or 'car.glb'), 'model/gltf-binary')]
+        return await self.request('POST', 'isle/car_look', form=form, timeout=150)
+
     async def isle_build(self, lot: str, idea: str, owner_words: str, glb: bytes, door: dict | None = None, addnew: bool = False, at: dict | None = None,
                          door_high: dict | None = None, own: bool = False):
         """交主人点头的 glb（multipart：lot、idea、owner_words、file；0.4.9 起带配方里的正门 door），岛上当场报价。→ {ok, build_id, quote{coin, upkeep_day_coin, lines…}, …}。

@@ -123,15 +123,15 @@ def real_tool():
 
 def test_the_tool_text_never_mentions_import_so_off_is_what_it_was_and_on_adds_one_sentence_one_word_one_param():
     tool, params, doc = real_tool()
-    assert "glb: str = ''" in params and 'glb(' not in doc and 'import' not in doc and 'do=\"import\"' not in doc     # docstring 一字没动：关着 = 以前
+    assert "glb: str = ''" in params and 'import' not in doc and 'do=\"import\"' not in doc     # 关着：说明里没有 import（0.4.20 起 docstring 里有 do=car 和它的 glb 参数）
     base_desc, base_params = tool.description, json.loads(json.dumps(tool.parameters))
     it = C.ImportTool(lambda: tool)
     assert it.sync(False) and tool.description == base_desc and tool.parameters == base_params          # 关着：原样
     assert it.sync(True)
     assert tool.description == base_desc + '\n' + C.OWN_TOOL_NOTE and 'do="import"' in tool.description and '「交吧」' in tool.description
-    assert tool.parameters['properties']['glb'] == {'type': 'string', 'description': C.OWN_TOOL_GLB}
+    assert tool.parameters['properties']['glb'] == {'type': 'string', 'description': base_params['properties']['glb']['description'] + '；' + C.OWN_TOOL_GLB}
     assert tool.parameters['properties']['do']['description'] == base_params['properties']['do']['description'] + ' / import'
-    assert {k: v for k, v in tool.parameters['properties'].items() if k not in ('glb', 'do')} == {k: v for k, v in base_params['properties'].items() if k != 'do'}
+    assert {k: v for k, v in tool.parameters['properties'].items() if k not in ('glb', 'do')} == {k: v for k, v in base_params['properties'].items() if k not in ('glb', 'do')}
     on_desc, on_params = tool.description, json.loads(json.dumps(tool.parameters))
     assert it.sync(True) and tool.description == on_desc and tool.parameters == on_params               # 再叫一次不叠加
     assert it.sync(False) and tool.description == base_desc and tool.parameters == base_params          # 关回来：一字不差
@@ -148,7 +148,7 @@ def test_a_reloaded_plugin_is_a_new_tool_and_starts_from_its_own_text():
     it.sync(True)
     second, _, _ = real_tool()                               # 插件重载：AstrBot 重新注册了一个干净的工具
     it.get_tool = lambda: second
-    assert it.sync(False) and second.description == base and 'glb' not in second.parameters['properties']
+    assert it.sync(False) and second.description == base and 'import' not in second.parameters['properties']['glb']['description']
     assert it.sync(True) and second.description.endswith(C.OWN_TOOL_NOTE)
 
 
@@ -535,7 +535,7 @@ def test_main_wires_import_only_through_the_cobuild_and_the_tool_text_sync():
     assert "if what in ('make', 'use', 'import') and r.get('previews'):" in MAIN
     assert "get_func('fishbowl_town_build')" in MAIN and 'self.import_tool.sync(self.cobuild.own_glb_on())' in MAIN
     assert "{'、import' if cb.own_glb_on() else ''}" in MAIN
-    assert 'f"do 只能是 status、start、make、use、submit、confirm、stop{' in MAIN and "stop{'、import' if cb.own_glb_on() else ''}。\"" in MAIN     # 关着：「…、stop。」一字不差
+    assert 'f"do 只能是 status、start、make、use、submit、confirm、stop、car{' in MAIN and "car{'、import' if cb.own_glb_on() else ''}。\"" in MAIN     # 关着：「…、stop、car。」
 
 
 def test_the_plugin_version_is_written_once_in_code_and_once_in_metadata():
