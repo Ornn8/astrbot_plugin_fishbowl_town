@@ -175,7 +175,7 @@ class Clock:
         return self.t
 
 
-def setup(tmp_path, found=FOUND, town=None, owner=OWNER):
+def setup(tmp_path, found=FOUND, town=None, owner=OWNER, bake=False):            # 0.4.22：老测试交室内不烘（烘的流程见 test_bake_0422.py）
     clock = Clock()
     b, told, j = FakeBlender(), [], Journal()
     town = town or FakeTown()
@@ -188,16 +188,16 @@ def setup(tmp_path, found=FOUND, town=None, owner=OWNER):
         return True
 
     cb = C.Cobuild(tmp_path / 'build', now=clock, journal=j, town=lambda: town, find=find, run=b.run, layer_run=b.layer_run, tell=tell,
-                   is_owner_chat=lambda key: key == owner, settle_s=0.01)
+                   is_owner_chat=lambda key: key == owner, settle_s=0.01, bake=bake)
     return cb, b, town, told, j
 
 
 def test_vendored_scripts_are_the_islands_byte_for_byte_and_never_eval():
     assert hashlib.sha256(C.SCRIPT_FILE.read_bytes()).hexdigest() == C.SCRIPT_SHA256
     assert b'\r\n' not in C.SCRIPT_FILE.read_bytes() and b'\r\n' not in C.LAYER_FILE.read_bytes()
-    # 0.4.15 和小镇 11-26 包（feat/1126-pack2：门离地多高、0.3 米推回去）那一份一样；那个工作区不在就不比（插件在仓库根下或套一层都找得到）
+    # 0.4.22 和小镇 12-04 feat/1205-inside-bake（--bake / --bake-glb 光照图）那一份一样；那个工作区不在就不比（插件在仓库根下或套一层都找得到）
     for top in (ROOT.parent, ROOT.parent.parent):
-        server = top / 'wt-1127-owner-door' / 'ops' / 'revenue-20261022' / 'fishbowl-town' / 'tools' / 'cobuild' / 'recipe_to_blend.py'
+        server = top / 'wt-1205-inside-bake' / 'ops' / 'revenue-20261022' / 'fishbowl-town' / 'tools' / 'cobuild' / 'recipe_to_blend.py'
         if server.exists():
             assert hashlib.sha256(server.read_bytes()).hexdigest() == C.SCRIPT_SHA256, 'same as the server copy'
     dsh = ROOT.parent / 'wt-dsh-cobuild' / 'lib' / 'cobuild' / 'owner_layer.py'
@@ -554,7 +554,7 @@ def test_the_tool_is_owner_private_chat_only_and_takes_his_words_not_hers():
     params, doc, body = m.groups()
     assert 'owner_words' not in params, 'she cannot hand in his words herself'
     assert 'if not self._is_owner_chat(event) or not event.is_private_chat() or not event.is_admin():\n            return NOT_OWNER' in body
-    assert 'cb.submit(umo)' in body and 'cb.confirm(umo)' in body and 'self._show(umo' in body
+    assert 'cb.submit(umo, no_bake is not True)' in body and 'cb.confirm(umo)' in body and 'self._show(umo' in body
     for w in ('交吧', '盖吧', 'Blender', '鲸币', '不劝他花钱', 'over_owner'):
         assert w in doc, w
     assert '¥' not in doc and '充值' not in doc

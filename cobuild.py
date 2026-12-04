@@ -45,7 +45,7 @@ SCRIPT_FILE = HERE / 'cobuild_scripts' / 'recipe_to_blend.py'
 LAYER_FILE = HERE / 'cobuild_scripts' / 'owner_layer.py'
 # 小镇 tools/cobuild/recipe_to_blend.py（11-26 配方第 2 版：倒角、旋转体、扫掠、软垫、图案、自己的图、defs + use；
 # 0.4.15 换成 11-26 包那一份：量入户门离地多高 numbers.door_high、门在楼上判问题，伸出墙 / 地界 0.3 米以内的推回去；11-26 留边：lot.json 的 keep 写了哪几面，楼离地界不到 0.5 米算问题、推回能盖的范围；重盖照原来的楼 keep_was；11-27 主人自己改的 .blend / .glb 照物体的名字认门查门高，认不出 notes 里说一句）的 sha256：插件原样带着，测试查一字不差
-SCRIPT_SHA256 = '8abe61456c952e3ec5688d2b7185908db68b35d48ddf060f419246b9c0c5f201'
+SCRIPT_SHA256 = 'ed55cbc727e178534bf85a0911098cdd3493a0fb3c6f8730e34ecd819989eb13'
 IMAGES_DIR = 'images'          # 草稿里放她自己的图（主人传的、她生成的）的文件夹：配方的 image 按文件名从这里找（--images）
 MIN_BLENDER = (4, 2)
 BLENDER_URL = 'https://www.blender.org/download/'
@@ -72,6 +72,11 @@ def see_line(link: str) -> str:
 
 NEED_BLENDER = '盖楼要先装 Blender（4.2 或更新）'
 RUN_S = 120                    # 一次 Blender 最多跑这么久（和岛上建造工人一样 120 秒）
+# 0.4.22 室内光照图（小镇 12-04「鱼会去烘培啊」）：主人说「交吧」以后，交之前在本机后台把要交的那一版烘一遍（recipe_to_blend.py --bake-glb），
+# 烘好自动交；改版的时候不烘，出图照样快。烘不成（超时、出错、贴图满了、插件重启两次）就交没烘的那一版，说一句为什么。不加次数、不另收钱。
+BAKE_S = 600                   # 烘一层最多这么久（单独算，不占 RUN_S）
+BAKE_GRACE_S = 90              # Blender 起来、读文件、存文件的余量
+BAKE_TRIES = 2                 # 插件重启了接着烘，最多两次，再不行交没烘的
 # 0.4.15：想法（idea）、主人的原话插件不截，整段交给岛上量（岛上最多 500 字，超了原样说有几个字、什么都没办；小镇 11-26 创作上限 #14）
 PREVIEWS = ('front', 'three_quarter', 'top')
 PREVIEW_ZH = {'front': '正面', 'three_quarter': '斜 45°', 'top': '俯视'}
@@ -692,7 +697,7 @@ class Cobuild:
     is_owner_chat(key) 这个会话是不是她和主人的私聊。她的工具的几个动作都回 {text, previews}。"""
 
     def __init__(self, dir, *, log=None, blender_path=lambda: '', town=lambda: None, tell=None, is_owner_chat=lambda key: True, owner_words: OwnerWords | None = None,
-                 journal=None, now=time.time, find=find_blender, run=run_script, layer_run=run_layer, settle_s: float = SETTLE_S):
+                 journal=None, now=time.time, find=find_blender, run=run_script, layer_run=run_layer, settle_s: float = SETTLE_S, bake: bool = True):
         self.dir = Path(dir)
         self.dir.mkdir(parents=True, exist_ok=True)
         self.log = log
@@ -713,6 +718,8 @@ class Cobuild:
                 self.data[k] = {}
         self._found, self._found_at = None, 0.0
         self._lock: asyncio.Lock | None = None
+        self._bake_task = None        # 0.4.22 后台烘光照图（一次只有一层在烘）
+        self.bake_inside = bake       # 0.4.22 交室内前烘不烘（插件默认烘；她的工具 no_bake=true 这一次不烘）
         self.notes: list = []         # 下一次主人跟她说话时附给她的（主人改了楼）
 
     # ---- 小工具 ----
@@ -1041,6 +1048,10 @@ class Cobuild:
             lines.append(f"正在和主人{'做' if self.is_in(d) else '盖'} {self.where(d)}{'（再盖一栋）' if d.get('addnew') else ''}{'（' + clip(d['idea'], 60) + '）' if d.get('idea') else ''}：{now}。")
             if has_layer(d.get('layer')):
                 lines.append(f"主人亲手改的那一层（你改配方时会叠上去）：{layer_line(d['layer'])}。")
+            if d.get('baking'):                                   # 0.4.22
+                k = d['baking']
+                lines.append(f"第 {k.get('n')} 版正在后台烘光照图（{max(1, round((self.now() - float(k.get('at') or self.now())) / 60))} 分钟前开始，"
+                             f"最多 {BAKE_S // 60} 分钟），烘好自动交上岛。")
             if v:
                 lines.append(f'文件：{self.work_file(d)}')
             s = d.get('submitted')
@@ -1528,7 +1539,7 @@ class Cobuild:
             return {'why': f"主人最后说的是「{clip(w['text'], 40)}」，听着不像让你{'交' if hand else '确认'}。等他明确说{say}再用（插件只认他自己打的字）。什么都没交、没扣。"}
         return {'words': str(w['text']).strip()}
 
-    async def submit(self, key='') -> dict:
+    async def submit(self, key='', bake: bool = True) -> dict:
         d = self.active()
         if not d:
             return self._out('现在没有在盖的楼。')
@@ -1547,7 +1558,7 @@ class Cobuild:
                 return self._out(f"本机查过，第 {v['n']} 版还有不合规矩的地方，交了岛上也不收（没交，告诉主人哪里不行）：\n"
                                  + '\n'.join(f'- {clip(x, 120)}' for x in v['problems'][:6]) + '\n改好再交。')
             if self.is_in(d):
-                return await self._submit_inside(c, d, v, key)
+                return await self._submit_inside(c, d, v, key, bake and self.bake_inside)
             if not self.lot_json(d).exists():
                 return self._out('还没拿到这块地的尺寸和上限，插件查不了：先用 do="start" 再取一次建模说明。')
             glb = self.vdir(d, v['n']) / 'house.glb'
@@ -1587,8 +1598,9 @@ class Cobuild:
                     '把价钱照实告诉主人；他在这里明确说了「盖吧」，再用 do="confirm"，那时才扣鲸币、楼上岛。他不说就不用管，什么都不扣。'] if x))
             return self._out(self._refused(r, '交'))
 
-    async def _submit_inside(self, c, d, v, key) -> dict:
-        """0.4.9 一层室内交上岛（POST isle/interior）：岛上的建造工具量好、拍好照才报价（poll_inside）。"""
+    async def _submit_inside(self, c, d, v, key, bake: bool = True) -> dict:
+        """0.4.9 一层室内交上岛（POST isle/interior）：岛上的建造工具量好、拍好照才报价（poll_inside）。
+        0.4.22：默认先在本机后台烘光照图（_bake_then_submit），烘好自动交；bake=False（主人说不用烘）当场交。"""
         if not hasattr(c, 'isle_interior'):
             return self._out('这个插件版本还不能交室内。')
         if not self.room_json(d).exists():
@@ -1596,24 +1608,92 @@ class Cobuild:
         glb = self.vdir(d, v['n']) / self.glb_name(d)
         if not glb.exists():
             return self._out(f"第 {v['n']} 版的模型文件不见了（{glb}），重新做一版再交。")
+        if d.get('baking'):
+            k = d['baking']
+            mins = max(1, round((self.now() - float(k.get('at') or self.now())) / 60))
+            return self._out(f"第 {k.get('n')} 版正在烘光照图（{mins} 分钟前开始，最多 {BAKE_S // 60} 分钟），烘好会自动交上岛，插件会在这里告诉你。不用再交。")
         ok = self._consent(key, float((d.get('shownAt') or {}).get(str(v['n'])) or v.get('at') or 0), '交室内')
         if ok.get('why'):
             return self._out(ok['why'])
+        if bake is not False:
+            d['baking'] = {'n': v['n'], 'at': self.now(), 'words': ok['words'], 'tries': 1}
+            self.save()
+            self._start_bake(d)
+            return self._out('\n'.join([
+                f"主人说交了（原话「{clip(ok['words'], 60)}」存着）。交之前先在这台电脑上给第 {v['n']} 版烘光照图：屋里的光和影子算好存进模型，岛上看着更真。",
+                f"在后台烘，不占聊天，一般一两分钟，最多 {BAKE_S // 60} 分钟；烘好自动交上岛，插件会在这里告诉你。烘不成就交没烘的那一版，不会交不上。"]))
+        return await self._post_inside(c, d, v, ok['words'], glb)
+
+    def _start_bake(self, d):
+        if self._bake_task is not None and not self._bake_task.done():
+            return
+        self._bake_task = asyncio.create_task(self._bake_then_submit(d))
+
+    async def _bake_then_submit(self, d):
+        """0.4.22 后台：recipe_to_blend.py --bake-glb 烘要交的那一版 -> 交（烘好的，或者没烘的原样）-> 告诉她。"""
+        k = d.get('baking') or {}
+        v = self.version_of(d, k.get('n'))
+        if not v:
+            d.pop('baking', None)
+            self.save()
+            return
+        vd = self.vdir(d, v['n'])
+        glb, lit, jo = vd / self.glb_name(d), vd / f"floor{d['floor']}.lit.glb", vd / 'bake.json'
+        use, note = glb, ''
         try:
-            r = await c.isle_interior(d['lot'], d['floor'], d.get('idea') or '', ok['words'], glb.read_bytes(), name=self.glb_name(d))
+            b = await self.blender()
+            if not b.get('ok'):
+                note = '这台电脑上找不到 Blender'
+            else:
+                r = await self.run(b['path'], ['--bake-glb', glb, '--room', self.room_json(d), '--out-glb', lit, '--bake-secs', BAKE_S,
+                                               '--bake-threads', blender_threads(), '--json-out', jo], json_out=str(jo), timeout=BAKE_S + BAKE_GRACE_S)
+                res = r.get('result') if isinstance(r.get('result'), dict) else {}
+                lm = (res.get('numbers') or {}).get('lightmap') if r.get('ok') else None
+                if isinstance(lm, dict) and lit.exists():
+                    use = lit
+                    note = f"带着光照图交的（{lm.get('px')} 像素、{lm.get('kb')} KB，烘了 {round(float(lm.get('secs') or 0))} 秒）"
+                else:
+                    why = next((x for x in (res.get('notes') or []) if isinstance(x, str) and x.startswith('没烘光照图')), '') or '；'.join(r.get('why') or [])
+                    note = clip(why.replace('没烘光照图：', ''), 120) or '没说原因'
+        except Exception as error:  # noqa: BLE001 - 烘不成就交没烘的
+            note = clip(f'{type(error).__name__}: {error}', 120)
+        if use is glb:
+            note = f'光照图没烘成（{note}），交的是没烘的那一版'
+        async with self._q():
+            if (d.get('baking') or {}).get('n') != v['n']:      # 烘的时候主人说不做了（do="stop"）：不交
+                return
+            d.pop('baking', None)
+            self.save()
+            c = self.town()
+            if c is None:
+                out = self._out(f"{note}。可是这会儿小镇没值班，没交上去：等小镇回来，主人再说一声「交吧」再交。")
+            else:
+                out = await self._post_inside(c, d, v, k.get('words') or '', use, note)
+        text = out['text']
+        self.notes = [*self.notes, text][-3:]
+        if self.tell is not None:
+            try:
+                await self.tell(text, [], 'inside')
+            except Exception as error:  # noqa: BLE001 - 发不出去：下次她说话时附上
+                self._say('debug', f'室内：烘完交上岛没告诉成：{error!r}')
+
+    async def _post_inside(self, c, d, v, words, glb, note: str = '') -> dict:
+        try:
+            r = await c.isle_interior(d['lot'], d['floor'], d.get('idea') or '', words, glb.read_bytes(), name=self.glb_name(d))
         except TownError as error:
-            return self._out(self._town_fail(error, '交室内'))
+            return self._out((note + '。' if note else '') + self._town_fail(error, '交室内'))
         if isinstance(r, dict) and r.get('ok') is True and r.get('iid'):
             iid = str(r['iid'])
-            d['submitted'] = {'n': v['n'], 'at': self.now(), 'iid': iid, 'build_id': iid, 'quote': None, 'owner_words': ok['words'], 'quoteShownAt': 0, 'polledAt': self.now()}
+            d['submitted'] = {'n': v['n'], 'at': self.now(), 'iid': iid, 'build_id': iid, 'quote': None, 'owner_words': words, 'quoteShownAt': 0, 'polledAt': self.now()}
             d['refused'] = None
-            d['requests'] = [*(d.get('requests') or []), {'what': 'submit', 'at': self.now(), 'n': v['n'], 'iid': iid, 'owner_words': ok['words']}][-20:]
+            d['requests'] = [*(d.get('requests') or []), {'what': 'submit', 'at': self.now(), 'n': v['n'], 'iid': iid, 'owner_words': words}][-20:]
             self.save()
-            self._note(f"你和主人把 {self.where(d)}（第 {v['n']} 版）交上岛了，岛上在量、拍照（主人说「{clip(ok['words'], 40)}」）")
-            return self._out('\n'.join([
-                f"交上去了（主人的原话「{clip(ok['words'], 60)}」一起存着）：岛上的建造工具在量这一层、拍照片，量好了才报价，一般几分钟。",
-                '报价来了插件会在这里告诉你，也可以用 do="status" 看。把价钱照实告诉主人；他在这里明确说了「就这样」，再用 do="confirm"，那时才扣鲸币。他不说就不用管，什么都不扣。']))
-        return self._out(self._refused(r, '交'))
+            self._note(f"你和主人把 {self.where(d)}（第 {v['n']} 版）交上岛了，岛上在量、拍照（主人说「{clip(words, 40)}」）")
+            return self._out('\n'.join([x for x in [
+                f"交上去了（主人的原话「{clip(words, 60)}」一起存着）：岛上的建造工具在量这一层、拍照片，量好了才报价，一般几分钟。",
+                f'{note}。' if note else '',
+                '报价来了插件会在这里告诉你，也可以用 do="status" 看。把价钱照实告诉主人；他在这里明确说了「就这样」，再用 do="confirm"，那时才扣鲸币。他不说就不用管，什么都不扣。'] if x]))
+        return self._out((note + '。\n' if note else '') + self._refused(r, '交'))
 
     def quote_text(self, d) -> str:
         q = ((d or {}).get('submitted') or {}).get('quote') or {}
@@ -1753,6 +1833,7 @@ class Cobuild:
         if not d:
             return self._out('现在没有在盖的楼。')
         d['ended'] = self.now()
+        d.pop('baking', None)                                 # 0.4.22：正在烘的那一版不交了
         self.data['active'] = None
         self.save()
         if self.is_in(d):
@@ -1809,6 +1890,24 @@ class Cobuild:
         for x in self._checking_rooms():   # 0.4.13：确认了、照片在检查的（已经不是正在做的那份），过了就记下、带上链接（poll_inside 每分钟最多一次）
             await self.poll_inside(x)
         d = self.active()
+        if self.is_in(d) and d.get('baking') and (self._bake_task is None or self._bake_task.done()):   # 0.4.22：插件重启过，烘到一半的接着烘
+            k = d['baking']
+            k['tries'] = int(k.get('tries') or 1) + 1
+            v = self.version_of(d, k.get('n'))
+            c = self.town()
+            if k['tries'] <= BAKE_TRIES or not v:
+                self.save()
+                self._start_bake(d)
+            elif c is not None:
+                async with self._q():
+                    d.pop('baking', None)
+                    out = await self._post_inside(c, d, v, k.get('words') or '', self.vdir(d, v['n']) / self.glb_name(d),
+                                                  '光照图试了两次都没烘完（插件中途重启了），交的是没烘的那一版')
+                if self.tell is not None:
+                    try:
+                        await self.tell(out['text'], [], 'inside')
+                    except Exception as error:  # noqa: BLE001
+                        self._say('debug', f'室内：没烘完交上岛没告诉成：{error!r}')
         if self.is_in(d) and d.get('submitted') and not d['submitted'].get('quote') and not d.get('placed'):   # 0.4.9：交上去的室内，量好了就告诉她
             p = await self.poll_inside(d)
             text = ''

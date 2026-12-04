@@ -36,6 +36,7 @@ import heapq
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -49,7 +50,7 @@ MATERIALS = {"paint": 0, "plaster": 1, "brick": 2, "stone": 3, "wood": 4, "tile"
 # 贴图（11-26）：按总像素给，不再按张数（tex_px_sum = 以前 4 张 1024 × 1024 的量，随便拆成大小几张；tex_px 是一张的最长边，和以前一样，
 # 大的这里先缩小；tex_n 只是防坏文件的技术线）。
 TEX_UNIT = 1024 * 1024
-LIMITS = {"tris": 150000, "kb": 6144, "tex_n": 64, "tex_px": 1024, "tex_px_sum": 4 * TEX_UNIT, "h": 300, "shapes": 4000, "shapes_json_kb": 1024}
+LIMITS = {"tris": 400000, "kb": 25600, "tex_n": 64, "tex_px": 1024, "tex_px_sum": 4 * TEX_UNIT, "h": 300, "shapes": 4000, "shapes_json_kb": 1024}
 DEFAULT_COLOR = 0xE9E2D4
 LOT_COLLECTION = "LOT (not exported)"
 PREVIEWS = ("front", "three_quarter", "top")
@@ -171,6 +172,26 @@ def read_pattern(raw, color: int, label: str, why: list):
         return None
     out.update(size=float(size), long=float(long_), dir=d)
     return out
+
+
+def _no_webp(bpy, img):
+    """(11-30 反馈 #93) Blender 4.2 起 WebP 的图导出时还是 WebP（EXT_texture_webp，写进 extensionsRequired）：网页读得了，客户端的 glTFast
+    读不了，整栋楼画不出来。WebP 的图换成一张照它的点新做的图，导出时存成 PNG；换不了就照原来的。"""
+    if getattr(img, "file_format", "") != "WEBP":
+        return img
+    try:
+        from array import array
+        w, h = img.size
+        buf = array("f", bytes(16 * w * h))
+        img.pixels.foreach_get(buf)
+        ni = bpy.data.images.new(img.name, w, h, alpha=img.channels == 4)
+        ni.colorspace_settings.name = img.colorspace_settings.name
+        ni.pixels.foreach_set(buf)
+        ni.file_format = "PNG"
+        bpy.data.images.remove(img)
+        return ni
+    except Exception:  # noqa: BLE001 - 做不成就照原来的（岛上收下来时还会再转一遍）
+        return img
 
 
 def image_name_ok(name) -> bool:
@@ -1277,11 +1298,18 @@ def nudge_in(shapes: list, box, cap: float = NUDGE_MAX, whole: bool = False, wal
     return ["、".join(said[:3]) + more + "：推回%s里贴着%s放了" % ("屋" if wall == "墙" else "地界", wall)]
 
 
-DOOR_WORDS = ("入户门", "大门", "正门", "前门", "主门", "门扇", "door", "entrance")
-NOT_DOOR = ("门头", "门灯", "门牌", "门廊", "踏步", "门框", "门槛", "门帘", "门把", "门前", "门楣", "雨棚", "门口", "门柱", "门洞", "门垫", "柜门", "车库")
+DOOR_WORDS = ("入户门", "大门", "正门", "前门", "主门", "门扇", "door", "entrance")       # 旧的词表（11-30 前整词才认）；现在照 door_rank 分三级认，留着给别处对照
+NOT_DOOR = ("门头", "门灯", "门牌", "门廊", "踏步", "门框", "门槛", "门帘", "门把", "门前", "门楣", "雨棚", "门口", "门柱", "门洞", "门垫", "柜门", "车库",
+            "门套", "门边", "门梁", "门锁", "门铃", "门厅", "门斗", "门墩", "门栏", "门楼")       # 11-30 补：门套、门边、门梁、锁、铃、厅、斗、墩、栏、楼也不是门板
 STEP_WORDS = ("踏步", "台阶", "阶梯", "step", "stair")
 DOOR_UP_MAX = 0.6                   # 楼的入户门底边比地面（或门前台阶顶）高出这么多以上：门在楼上，判问题（协调 11-25：庄欣第 15 版门底边离地 4.25 米）
 DOOR_TALL = (1.6, 4.5)
+DOOR_MAIN = ("入户门", "大门", "正门", "前门", "主门")          # 二级：整扇门的叫法
+DOOR_LEAF = ("门板", "门扇", "门叶", "门片")                    # 二级：门板（门框、门套、门槛不算）
+DOOR_NOT_EN = frozenset(("frame", "frames", "jamb", "jambs", "casing", "trim", "threshold", "sill", "handle", "knob", "lock", "hinge", "hinges",
+                         "bell", "mat", "canopy", "awning", "doorway", "opening", "hole", "lintel"))      # 英文的框、套、槛、把手、洞……（按词认，DoorFrame 也拆开）
+DOOR_NOT_EN_JOINED = ("doorframe", "doorjamb", "doorway", "doorknob", "doorhandle", "doormat", "doorbell", "doorsill", "doorstep", "doorlock")
+DOOR_LEAF_EN = frozenset(("leaf", "leaves", "panel", "slab"))
 
 
 def _shape_name(s: dict) -> str:
@@ -1292,11 +1320,43 @@ def _shape_name(s: dict) -> str:
     return lb.split("（", 1)[1].split("）", 1)[0] if "（" in lb else ""
 
 
+def _words(nm: str) -> list:
+    """名字拆成小写的词（空格 _ - . 分开，DoorFrame 这样连着的大小写也拆开）。"""
+    return [w for w in re.split(r"[\s_\-.]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", nm).lower()) if w]
+
+
+def door_rank(name) -> int | None:
+    """部件名认不认得出是入户门（11-30 用户：「门板」「门框左/右/上」一直收到「没认出入户门」）-> 0 / 1 / 2 / None（不是门）：
+    0 名字正好是「门」或 door（Blender 的 .001、前后的编号不算）——第一优先；
+    1 门板、门扇、门叶、门片、door leaf / panel / slab，或者整扇门的叫法（入户门、大门、正门、前门、主门、entrance）；
+    2 其余名字里含「门」或 door 的（铁门、玻璃门、door_front……）；
+    None 门框、门套、门槛、门洞、门头、门灯、门牌、门把……这一类（英文的 frame、jamb、trim、threshold、handle……也是），柜门、车库。
+    几件都认得出时，调用的人只看最好的那一级里最低的那一件（door_pick）。"""
+    nm = str(name or "").strip()
+    low = nm.lower()
+    if not nm or ("门" not in nm and "door" not in low and "entrance" not in low) or any(w in nm for w in NOT_DOOR):
+        return None
+    toks = _words(nm)
+    if DOOR_NOT_EN.intersection(toks) or any(w in low for w in DOOR_NOT_EN_JOINED):
+        return None
+    if re.sub(r"[\s_\-.\d]+", "", low) in ("门", "door"):
+        return 0
+    if any(w in nm for w in DOOR_MAIN + DOOR_LEAF) or "entrance" in low or "doorleaf" in low or ("door" in low and DOOR_LEAF_EN.intersection(toks)):
+        return 1
+    return 2
+
+
 def _is_door(name: str) -> bool:
-    low = name.lower()
-    if any(w in name for w in NOT_DOOR):
-        return False
-    return name == "门" or name.endswith("门") or any(w in low for w in DOOR_WORDS)
+    return door_rank(name) is not None
+
+
+def _door_pick(found) -> tuple:
+    """认出来的门 [(级, 底边离地, 名字)] -> (最好的那一级里最低的底边, [那一级里的名字，按底边、名字排])；没有 -> (None, [])。"""
+    if not found:
+        return None, []
+    best = min(r for r, _y, _n in found)
+    got = sorted((y, n) for r, y, n in found if r == best)
+    return min(y for y, _n in got), [n for _y, n in got]
 
 
 def door_high(shapes) -> dict | None:
@@ -1311,21 +1371,23 @@ def door_high(shapes) -> dict | None:
         y0, y1 = min(p[1] for p in V), max(p[1] for p in V)
         if any(w in nm.lower() for w in STEP_WORDS):
             steps.append(y1)
-        elif _is_door(nm) and DOOR_TALL[0] <= y1 - y0 <= DOOR_TALL[1]:
-            doors.append(y0)
+        elif DOOR_TALL[0] <= y1 - y0 <= DOOR_TALL[1] and door_rank(nm) is not None:
+            doors.append((door_rank(nm), y0, nm))
     if not doors:
         return None
-    low = min(doors)
+    low = _door_pick(doors)[0]
     ref = max([0.0] + [t for t in steps if t <= low + 0.01])
     return {"low": round(low, 2), "up": round(low - ref, 2)}
 
 
-NO_DOOR_LINE = "没认出入户门：把门的部件名起成「门」或 door，岛上才能查门高"     # 主人自己传的模型里认不出门（协调 11-25）：不拦，回执原样说这一句
+NO_DOOR_LINE = "没认出入户门：门的部件名请叫「门」或 door（门板、门扇也行，门框、门套不算），岛上才能查门高"     # 主人自己传的模型里认不出门（协调 11-25）：不拦，回执原样说这一句
 
 
-def door_high_parts(parts) -> dict | None:
-    """主人自己传的 .blend / .glb（11-27）：照物体的名字认入户门（「入户门 / 大门 / …门 / door」，高 1.6 到 4.5 米）和台阶（「踏步 / 台阶 / step / stair」），
-    和配方一样量 -> {"low", "up"}；认不出门 -> None（不查，回执说 NO_DOOR_LINE）。``parts``：eval_copies 出来的物体（名字后面带 " (part)"）。"""
+def door_pick_parts(parts) -> tuple:
+    """主人自己传的 .blend / .glb（11-27）：照物体的名字认入户门（名字正好是「门」/ door 第一优先，其次门板、门扇、door leaf，再次含「门」或 door 的；
+    门框、门套、门槛、门洞这一类不算，11-30）和台阶（「踏步 / 台阶 / step / stair」，11-27），高 1.6 到 4.5 米，和配方一样量
+    -> ({"low", "up"} | None, [认到的门的名字])；认不出门 -> (None, [])（不查，回执说 NO_DOOR_LINE）。
+    ``parts``：eval_copies 出来的物体（名字后面带 " (part)"）。"""
     doors, steps = [], []
     for ob in parts or []:
         nm = str(ob.name)
@@ -1337,20 +1399,23 @@ def door_high_parts(parts) -> dict | None:
         y0, y1 = min(p[1] for p in V), max(p[1] for p in V)
         if any(w in nm.lower() for w in STEP_WORDS):
             steps.append(y1)
-        elif _owner_door(nm) and DOOR_TALL[0] <= y1 - y0 <= DOOR_TALL[1]:
-            doors.append(y0)
+        elif DOOR_TALL[0] <= y1 - y0 <= DOOR_TALL[1] and door_rank(nm) is not None:
+            doors.append((door_rank(nm), y0, nm))
     if not doors:
-        return None
-    low = min(doors)
+        return None, []
+    low, names = _door_pick(doors)
     ref = max([0.0] + [t for t in steps if t <= low + 0.01])
-    return {"low": round(low, 2), "up": round(low - ref, 2)}
+    return {"low": round(low, 2), "up": round(low - ref, 2)}, names
+
+
+def door_high_parts(parts) -> dict | None:
+    """door_pick_parts 的第一样：{"low", "up"} | None。"""
+    return door_pick_parts(parts)[0]
 
 
 def _owner_door(nm: str) -> bool:
-    """主人起的名字认不认得出是入户门：整个名字，或者用空格 / 下划线 / 横线隔开的某一段（「013 门」「门_front」）。"""
-    if any(w in nm for w in NOT_DOOR):
-        return False
-    return _is_door(nm) or any(_is_door(t) for t in nm.replace("_", " ").replace("-", " ").split())
+    """主人起的名字认不认得出是入户门（door_rank：整个名字，或者空格 / 下划线 / 横线隔开的某一段里有「门」/ door，框、套、槛、洞不算）。"""
+    return door_rank(nm) is not None
 
 
 def door_high_words(high) -> str | None:
@@ -1358,6 +1423,12 @@ def door_high_words(high) -> str | None:
     if not isinstance(high, dict) or not _finite(high.get("up")) or not _finite(high.get("low")) or high["up"] <= DOOR_UP_MAX:
         return None
     return "门离地 %.2f 米，挪到一楼" % float(high["low"])
+
+
+def door_found_line(names, high) -> str:
+    """认到了哪个部件（主人自己传的 .blend / .glb，11-30）：「入户门认的是「门板」，底边离地 0 米」；两件以上最多说两个，后面「等 N 个」。"""
+    shown = "".join("「%s」" % n for n in names[:2]) + (" 等 %d 个" % len(names) if len(names) > 2 else "")
+    return "入户门认的是%s，底边离地 %s 米" % (shown, _m(float(high["low"])))
 
 
 def _named(labels) -> str:
@@ -1877,6 +1948,7 @@ def parse_args(argv):
     src.add_argument("--recipe", help="配方 JSON（形状清单）")
     src.add_argument("--from-blend", dest="from_blend", help="主人自己改过的 .blend")
     src.add_argument("--from-glb", dest="from_glb", help="一个现成的 .glb（主人传上来的）")
+    src.add_argument("--bake-glb", dest="bake_glb", help="只烘光照图：这一层已经做好的 .glb（本脚本 --room 出的）照原样烘，存到 --out-glb（要写 --room）")
     ap.add_argument("--out-blend", dest="out_blend", default="")
     ap.add_argument("--out-glb", dest="out_glb", default="")
     ap.add_argument("--previews", default="", help="三张预览图放哪个目录（front.png、three_quarter.png、top.png）")
@@ -1887,11 +1959,16 @@ def parse_args(argv):
                     help="预览图用什么画：auto（有显卡用 EEVEE，没有用 Cycles）、eevee、cycles、workbench")
     ap.add_argument("--json-out", dest="json_out", default="", help="结果另存一份到这个文件")
     ap.add_argument("--px", type=int, default=PREVIEW_PX)
+    ap.add_argument("--bake", action="store_true", help="室内：导出以后用 Cycles（只用 CPU）烘一张光照图，挂在第三套 UV 上（12-04）")
+    ap.add_argument("--bake-secs", dest="bake_secs", type=int, default=BAKE_SECS, help="烘焙最多花多少秒（到点就交没烘的那一版）")
+    ap.add_argument("--bake-threads", dest="bake_threads", type=int, default=0, help="烘焙用几个线程（0 = 一半的核）")
     a = ap.parse_args(argv)
     if a.recipe and not (a.out_blend and a.out_glb):
         ap.error("--recipe 要同时写 --out-blend 和 --out-glb")
     if (a.from_blend or a.from_glb) and not a.out_glb:
         ap.error("--from-blend / --from-glb 要写 --out-glb")
+    if a.bake_glb and not (a.out_glb and a.room):
+        ap.error("--bake-glb 要写 --out-glb 和 --room")
     a.px = max(128, min(2048, a.px))
     return a
 
@@ -2228,7 +2305,7 @@ class Ctx:
             if not image_name_ok(src) or not os.path.isfile(path) or os.path.dirname(os.path.realpath(path)) != os.path.realpath(self.dir):
                 raise Fail("图 %s 在图的目录里没有（文件名要一模一样，只认 png / jpg / webp）" % src)
             try:
-                img = bpy.data.images.load(path, check_existing=False)
+                img = _no_webp(bpy, bpy.data.images.load(path, check_existing=False))
                 w, h = img.size
             except Exception as e:  # noqa: BLE001 - a picture Blender cannot read
                 raise Fail("图 %s 读不了：%s" % (src, str(e)[:80]))
@@ -2760,6 +2837,212 @@ def export_house(bpy, parts, path: str, vertex_mode: str, limits: dict, notes: l
     return tex
 
 
+# --- 室内烘光照图（--bake，12-04 主人「鱼会去烘培啊」）-----------------------------------------------------------------------------
+# 导出的那一层再读进来，Cycles 只用 CPU 烘「这里有多亮」（直接光、反射光分开烘：直接光留住影子的边，反射光多抹掉颗粒），
+# 除掉颜色只留光，存成一张 JPEG，挂在每个不发光材质的「发光图」上、第三套 UV（第二套是我们材料号，客户端靠它画镇上的木板、灰泥、砖）。
+# 客户端在屋里认第二、第三套 UV 上的发光图是光照图：底色 × 光照图，太阳、天空、灯降到 0.15。烘不成就留着没烘的那一版，说一句为什么。
+BAKE_SECS = 600            # 烘焙最多这么久（插件给 Blender 另外的时限）
+BAKE_SPP = 64              # 直接光、反射光各这么多采样
+BAKE_CM = 5.0              # 光照图大约每格几厘米（按面积定图的大小，最大 BAKE_MAX_PX）
+BAKE_MAX_PX = 1024
+BAKE_KMAX = 1.0            # 自动曝光最多调亮到这里：暗的屋子还是暗的（试烘的房间 0.53–0.87，一间暗的自动算出来 2.1）
+BAKE_GAIN = 2.0            # 光照图存的是亮度 / 2，发光强度 2 乘回来（亮处不截掉）
+BAKE_SKY = (0.62, 0.72, 0.88)
+
+
+def _bake_glows(m) -> bool:
+    """这个材质自己发光（灯罩、霓虹），或者不是普通材质：不烘、原样留着。"""
+    if not m or not m.use_nodes:
+        return True
+    b = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if b is None:
+        return True
+    c, st = b.inputs["Emission Color"], b.inputs["Emission Strength"]
+    return c.is_linked or (st.default_value > 1e-3 and max(c.default_value[:3]) > 1e-3)
+
+
+def _bake_blur(x, s):
+    import numpy as np
+    r = max(1, int(3 * s))
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2)
+    k /= k.sum()
+    for ax in (0, 1):
+        x = np.apply_along_axis(lambda v: np.convolve(v, k, mode="same"), ax, x)
+    return x
+
+
+def bake_light(bpy, glb: str, limits: dict, secs: int, threads: int, notes: list) -> dict | None:
+    """--bake：glb（export_house 刚写的那一层）-> 同一个文件，带光照图。-> {px, kb, secs, cm, exposure} | None（没烘，notes 里说为什么）。"""
+    import tempfile
+    import numpy as np
+    t0 = time.time()
+    _clear_scene(bpy)
+    bpy.ops.import_scene.gltf(filepath=os.path.abspath(glb))
+    sc = bpy.context.scene
+    mesh = [o for o in sc.objects if o.type == "MESH" and len(o.data.polygons)]
+    if not mesh:
+        notes.append("没烘光照图：这一层没有能烘的面")
+        return None
+    imgs = {n.image.name for o in mesh for m in o.data.materials if m and m.use_nodes for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
+    if len(imgs) + 1 > limits.get("tex_n", 64):
+        notes.append("没烘光照图：这一层已经有 %d 张贴图，再加一张光照图就超了（一层最多 %d 张）" % (len(imgs), limits.get("tex_n", 64)))
+        return None
+    for o in sc.objects:
+        o.select_set(o in mesh)
+    bpy.context.view_layer.objects.active = mesh[0]
+    bpy.ops.object.make_single_user(object=True, obdata=True, material=False)
+    mesh = [o for o in sc.objects if o.type == "MESH" and len(o.data.polygons)]
+    mats = {m for o in mesh for m in o.data.materials if m}
+    lit = {m for m in mats if not _bake_glows(m)}
+    if not lit:
+        notes.append("没烘光照图：这一层全是自己发光的材质")
+        return None
+    # 第三套 UV：前两套不够的补空的（全 0，客户端不会当成材料号）
+    for o in mesh:
+        me = o.data
+        while len(me.uv_layers) < 2:
+            u = me.uv_layers.new(name="UV%d" % len(me.uv_layers))
+            u.data.foreach_set("uv", np.zeros(len(me.loops) * 2, np.float32))
+        if len(me.uv_layers) < 3:
+            me.uv_layers.new(name="LM")
+        me.uv_layers[2].name = "LM"
+        me.uv_layers.active = me.uv_layers["LM"]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    area = 0.0
+    for o in mesh:                                           # 每个物体的 UV 按它在世界里的大小放缩，打包时一样密
+        me, mw = o.data, o.matrix_world
+        v = np.array([tuple(mw @ x.co) for x in me.vertices], np.float64)
+        uv = me.uv_layers["LM"].data
+        wa = ua = 0.0
+        for p in me.polygons:
+            vi, li = list(p.vertices), list(p.loop_indices)
+            for k in range(1, len(vi) - 1):
+                wa += 0.5 * float(np.linalg.norm(np.cross(v[vi[k]] - v[vi[0]], v[vi[k + 1]] - v[vi[0]])))
+                p0, p1, p2 = uv[li[0]].uv, uv[li[k]].uv, uv[li[k + 1]].uv
+                ua += 0.5 * abs((p1.x - p0.x) * (p2.y - p0.y) - (p2.x - p0.x) * (p1.y - p0.y))
+        area += wa
+        f = math.sqrt(wa / ua) if ua > 1e-12 and wa > 1e-12 else 1.0
+        for d in uv:
+            d.uv = d.uv * f
+    n = 256
+    while n < math.sqrt(area / (BAKE_CM / 100.0) ** 2 / 0.6) and n < BAKE_MAX_PX:
+        n *= 2
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.uv.select_all(action="SELECT")
+    try:
+        bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=3.0 / n, shape_method="AABB")
+    except TypeError:
+        bpy.ops.uv.pack_islands(rotate=True, margin=3.0 / n)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    sc.render.engine = "CYCLES"
+    sc.cycles.device = "CPU"
+    sc.render.threads_mode = "FIXED"
+    sc.render.threads = threads if threads > 0 else max(1, (os.cpu_count() or 2) // 2)
+    sc.cycles.use_denoising = False
+    sc.cycles.max_bounces, sc.cycles.diffuse_bounces, sc.cycles.glossy_bounces, sc.cycles.transparent_max_bounces = 4, 3, 1, 4
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("sky")
+    sc.world.use_nodes = True
+    bg = sc.world.node_tree.nodes.get("Background")
+    bg.inputs["Color"].default_value = BAKE_SKY + (1.0,)
+    bg.inputs["Strength"].default_value = 1.0
+    trash = bpy.data.images.new("bake trash", 16, 16, alpha=False, float_buffer=True)
+
+    def one(name, kind, filt, spp):
+        img = bpy.data.images.new(name, n, n, alpha=False, float_buffer=True, is_data=True)
+        for m in mats:
+            nt = m.node_tree
+            nd = nt.nodes.get("BAKE_IMG") or nt.nodes.new("ShaderNodeTexImage")
+            nd.name = "BAKE_IMG"
+            nd.image = img if m in lit else trash
+            for x in nt.nodes:
+                x.select = False
+            nd.select = True
+            nt.nodes.active = nd
+        sc.cycles.samples = spp
+        for o in sc.objects:
+            o.select_set(o in mesh)
+        bpy.ops.object.bake(type=kind, pass_filter=filt, margin=4, margin_type="EXTEND", use_clear=True)
+        px = np.empty(n * n * 4, np.float32)
+        img.pixels.foreach_get(px)
+        return np.nan_to_num(np.clip(px.reshape(n, n, 4)[:, :, :3], 0, 60), posinf=0.0)
+
+    passes = (("albedo", "DIFFUSE", {"COLOR"}, 1), ("direct", "DIFFUSE", {"DIRECT"}, BAKE_SPP), ("bounce", "DIFFUSE", {"INDIRECT"}, BAKE_SPP))
+    got = {}
+    for name, kind, filt, spp in passes:
+        if time.time() - t0 > secs:
+            notes.append("没烘光照图：%d 秒内没烘完（这台电脑慢一些），交的是没烘的那一版" % secs)
+            return None
+        got[name] = one(name, kind, filt, spp)
+    A, Ld, Li = got["albedo"], got["direct"], got["bounce"]
+    valid = (A.max(-1) > 1e-5) | (Ld.max(-1) > 1e-5) | (Li.max(-1) > 1e-5)
+    w = valid.astype(np.float32)
+
+    def smooth(L, s):
+        num = np.stack([_bake_blur(L[..., c] * w, s) for c in range(3)], -1)
+        return np.where(valid[..., None], num / np.maximum(_bake_blur(w, s)[..., None], 1e-4), L)
+
+    L = smooth(Ld, 1.0) + smooth(Li, 3.5)
+    v = (A * L).max(-1)[valid & (A.max(-1) > 0.004)]
+    k = min(0.8 / max(1e-4, float(np.percentile(v, 97))) if v.size else 1.0, BAKE_KMAX)
+    lum = (A * L * k) @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    lm = np.clip(L * k * (1.0 / (1.0 + 0.30 * lum))[..., None] / BAKE_GAIN, 0, 1)
+    srgb = np.where(lm <= 0.0031308, lm * 12.92, 1.055 * lm ** (1 / 2.4) - 0.055)
+    tmp = tempfile.mkdtemp(prefix="cobuild-bake-")
+    jpg = os.path.join(tmp, "light.jpg")
+    lmi = bpy.data.images.new("light", n, n, alpha=False)
+    lmi.pixels.foreach_set(np.concatenate([srgb, np.ones((n, n, 1), np.float32)], -1).astype(np.float32).ravel())
+    lmi.file_format = "JPEG"
+    lmi.filepath_raw = jpg
+    try:
+        lmi.save(quality=90)
+    except TypeError:
+        lmi.save()
+    lmi.source = "FILE"
+    lmi.reload()
+    for m in mats:
+        nt = m.node_tree
+        nd = nt.nodes.get("BAKE_IMG")
+        if nd is not None:
+            nt.nodes.remove(nd)
+        if m not in lit:
+            continue
+        b = next(x for x in nt.nodes if x.type == "BSDF_PRINCIPLED")
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image, t.extension = lmi, "EXTEND"
+        u = nt.nodes.new("ShaderNodeUVMap")
+        u.uv_map = "LM"
+        nt.links.new(u.outputs["UV"], t.inputs["Vector"])
+        nt.links.new(t.outputs["Color"], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = BAKE_GAIN
+    for o in mesh:
+        if not any(m in lit for m in o.data.materials if m):
+            o.data.uv_layers.remove(o.data.uv_layers["LM"])
+        else:
+            o.data.uv_layers.active = o.data.uv_layers[0]
+    for o in sc.objects:
+        o.select_set(False)
+    part = os.path.abspath(glb) + ".bake.glb"
+    keys = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
+    kw = dict(filepath=part, export_format="GLB", export_yup=True, export_normals=True, export_texcoords=True, export_animations=False, export_cameras=False,
+              export_lights=True, export_extras=False, export_draco_mesh_compression_enable=False, export_materials="EXPORT", export_image_format="AUTO")
+    bpy.ops.export_scene.gltf(**{x: y for x, y in kw.items() if x in keys or x == "filepath"})
+    os.replace(part, os.path.abspath(glb))
+    kb = os.path.getsize(jpg) // 1024
+    try:
+        os.remove(jpg)
+        os.rmdir(tmp)
+    except OSError:
+        pass
+    used = max(1, int(valid.sum()))
+    out = {"px": n, "kb": max(1, kb), "secs": round(time.time() - t0, 1), "cm": round(100 * math.sqrt(area / used), 1), "exposure": round(k, 3)}
+    notes.append("烘了光照图：%d × %d 像素、%d KB，每格约 %.1f 厘米，用了 %.0f 秒" % (n, n, out["kb"], out["cm"], out["secs"]))
+    return out
+
+
 # --- 预览图：EEVEE（看得见质感、图案、自己的图），起不来退 Cycles，再不行退 Workbench ---------------------------------------------
 def preview_engines(want: str) -> list:
     if want == "auto":
@@ -3088,13 +3371,62 @@ def run_inside(a) -> dict:
                                                        _color_type(bpy, obs), notes)
         except Exception as e:  # noqa: BLE001 - the numbers stand without the pictures
             notes.append("预览图没出来：%s" % str(e)[:120])
+    if a.bake:
+        emit(out, a.json_out, line=False)                    # (烘之前先存一份：烘的时候被停掉，没烘的那一版和它的结果还在)
+        try:
+            lm = bake_light(bpy, a.out_glb, limits, a.bake_secs, a.bake_threads, notes)
+        except Exception as e:  # noqa: BLE001 - the unbaked floor stands
+            lm = None
+            notes.append("没烘光照图：%s: %s" % (type(e).__name__, str(e)[:120]))
+        if lm:
+            num["lightmap"] = lm
+            num["kb"] = max(1, int(math.ceil(os.path.getsize(a.out_glb) / 1024)))
+            num["textures"] = list(num.get("textures") or []) + [[lm["px"], lm["px"]]]
+            out["problems"] = inside_problems(num, room, limits, parts_named, {k: v for k, v in pts.items() if k != "door"})
+            notes[0] = budget_line(num, limits, "这一层")          # (烘过以后文件和贴图都变了)
     out["secs"] = round(time.time() - t0, 1)
     return out
 
 
+def run_bake_only(a) -> dict:
+    """--bake-glb（12-04）：插件在主人说「交吧」以后，后台把要交的那一版照原样烘一遍（不重新建模，改版的时候不用等烘焙）。
+    烘不成（超时、出错、贴图张数满了）也给 ok：out_glb 就是没烘的原样，notes 说为什么，numbers 里没有 lightmap。"""
+    import bpy
+    import shutil
+    t0 = time.time()
+    notes = []
+    try:
+        room, limits = read_room(a.room)
+    except (OSError, ValueError) as e:
+        raise Fail("room.json 读不了：%s" % str(e)[:160])
+    if not os.path.isfile(a.bake_glb):
+        raise Fail("要烘的文件不在：%s" % os.path.basename(a.bake_glb))
+    d = os.path.dirname(os.path.abspath(a.out_glb))
+    if d:
+        os.makedirs(d, exist_ok=True)
+    if os.path.abspath(a.bake_glb) != os.path.abspath(a.out_glb):
+        shutil.copyfile(a.bake_glb, a.out_glb)
+    try:
+        lm = bake_light(bpy, a.out_glb, limits, a.bake_secs, a.bake_threads, notes)
+    except Exception as e:  # noqa: BLE001 - the unbaked floor stands
+        lm = None
+        notes.append("没烘光照图：%s: %s" % (type(e).__name__, str(e)[:120]))
+        if os.path.abspath(a.bake_glb) != os.path.abspath(a.out_glb):
+            shutil.copyfile(a.bake_glb, a.out_glb)
+    num = {"kb": max(1, int(math.ceil(os.path.getsize(a.out_glb) / 1024))), "floor": room["floor"]}
+    if lm:
+        num["lightmap"] = lm
+    return {"ok": True, "mode": "bake", "inside": True, "numbers": num, "problems": [], "notes": notes, "files": {"glb": a.out_glb},
+            "secs": round(time.time() - t0, 1)}
+
+
 def run(a) -> dict:
+    if getattr(a, "bake_glb", None):
+        return run_bake_only(a)
     if a.room:
         return run_inside(a)
+    if getattr(a, "bake", False):
+        a.bake = False                                       # (光照图只给室内：楼的外面跟着岛上的太阳和天气变)
     import bpy
     t0 = time.time()
     notes = []
@@ -3154,7 +3486,7 @@ def run(a) -> dict:
     if boxes is not None:
         parts_named = boxes if len(boxes) > 1 else None   # (one object is the whole house: naming it says nothing)
     num, _ = measure_parts(parts, foot=True)              # foot：多边形的地照楼从上往下看的外轮廓查出界（11-25）
-    owner_high = door_high_parts(parts) if mode != "recipe" else None    # (before the export: it joins the parts into one)
+    owner_high, owner_door = door_pick_parts(parts) if mode != "recipe" else (None, [])    # (before the export: it joins the parts into one)
     num["objects"] = len(obs)
     if mode == "recipe":
         num["shapes"] = len(shapes)
@@ -3170,6 +3502,8 @@ def run(a) -> dict:
             notes.append(NO_DOOR_LINE)                       # 认不出门：不拦，说一句怎么让岛上查得了
         if high is not None:
             num["door_high"] = high
+            if mode != "recipe" and owner_door:
+                notes.append(door_found_line(owner_door, high))                              # 认到了哪个部件（11-30）：门板还是门，主人一眼看得出认对没有
             if door_high_words(high):
                 P.append(door_high_words(high))
     if mode == "recipe" and door_raw is not None:            # 门（11-23）：写了就带回去，岛上照它开门；不写岛上照朝着最近的路的那一面开
