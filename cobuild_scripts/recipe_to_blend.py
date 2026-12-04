@@ -2848,6 +2848,8 @@ BAKE_MAX_PX = 1024
 BAKE_KMAX = 1.0            # 自动曝光最多调亮到这里：暗的屋子还是暗的（试烘的房间 0.53–0.87，一间暗的自动算出来 2.1）
 BAKE_GAIN = 2.0            # 光照图存的是亮度 / 2，发光强度 2 乘回来（亮处不截掉）
 BAKE_SKY = (0.62, 0.72, 0.88)
+BAKE_WB = 0.85             # 整层的色偏去掉这么多（暖灯 + 木地板反光把整屋染橙；只要光影，不要染色）
+BAKE_BOUNCE_SAT = 0.4      # 反射光留这么多颜色（反射光已经带了周围的颜色，再乘一次底色会过饱和）
 
 
 def _bake_glows(m) -> bool:
@@ -2985,10 +2987,33 @@ def bake_light(bpy, glb: str, limits: dict, secs: int, threads: int, notes: list
         num = np.stack([_bake_blur(L[..., c] * w, s) for c in range(3)], -1)
         return np.where(valid[..., None], num / np.maximum(_bake_blur(w, s)[..., None], 1e-4), L)
 
+    lw = np.array([0.2126, 0.7152, 0.0722], np.float32)
+    # 被东西整块挡住的格子（贴墙的画框背后、压在柜子底下的地板）：光几乎是 0，平时看不见；剖开看时会是一块黑斑。用旁边的光填上
+    tot = (Ld + Li) @ lw
+    ref = float(np.median(tot[valid])) if valid.any() else 0.0
+    hid = valid & (tot < 0.03 * ref)
+    w = (valid & ~hid).astype(np.float32)
+    Li = Li @ lw
+    Li = Li[..., None] + BAKE_BOUNCE_SAT * (got["bounce"] - Li[..., None])
     L = smooth(Ld, 1.0) + smooth(Li, 3.5)
+    if hid.any():
+        known = valid & ~hid
+        for _ in range(256):                                 # 一圈一圈往里填：每格取四邻里已知的平均
+            wk = known.astype(np.float32)
+            den = sum(np.roll(wk, d, ax) for d in (1, -1) for ax in (0, 1))
+            num = sum(np.roll(L * wk[..., None], d, ax) for d in (1, -1) for ax in (0, 1))
+            new = hid & ~known & (den > 0)
+            if not new.any():
+                break
+            L[new] = num[new] / den[new][:, None]
+            known = known | new
+    w = valid.astype(np.float32)
+    if valid.any():                                          # 整层色偏：灰世界白平衡，留一点原来的暖冷
+        mc = L[valid].mean(0)
+        L = L * (1.0 + BAKE_WB * (float(mc @ lw) / np.maximum(mc, 1e-6) - 1.0))
     v = (A * L).max(-1)[valid & (A.max(-1) > 0.004)]
     k = min(0.8 / max(1e-4, float(np.percentile(v, 97))) if v.size else 1.0, BAKE_KMAX)
-    lum = (A * L * k) @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    lum = (A * L * k) @ lw
     lm = np.clip(L * k * (1.0 / (1.0 + 0.30 * lum))[..., None] / BAKE_GAIN, 0, 1)
     srgb = np.where(lm <= 0.0031308, lm * 12.92, 1.055 * lm ** (1 / 2.4) - 0.055)
     tmp = tempfile.mkdtemp(prefix="cobuild-bake-")
