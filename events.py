@@ -17,8 +17,8 @@ KIND_ZH = {
 }
 QUIET = {'outside_fee', 'ad', 'outside_ghost', 'decided'}   # 0.4.18 decided 小镇说了是低优先级：不叫醒她、不进她的回合
 SOURCE_ZH = {'default': '按默认', 'plan': '照她的计划', 'auto': '小镇自动办的'}   # 0.4.18 decided 是怎么定的（小镇 decided.py 的 source）
-# 哪些事算「你刚才在小镇」（主人下次开口时补一小段）
-FRESH_TAG = {'digest': 'game', 'visit': 'visit', 'media': 'media', 'paint_bought': 'media', 'heart_together': 'heart', 'heart_consent': 'heart',
+# 哪些事算「你刚才在小镇」（主人下次开口时放进现有近况槽；0.4.23 补上 paper 今天上报）
+FRESH_TAG = {'digest': 'game', 'visit': 'visit', 'media': 'media', 'paper': 'paper', 'paint_bought': 'media', 'heart_together': 'heart', 'heart_consent': 'heart',
              'crime': 'crime', 'social': 'social', 'outside_receipt': 'did', 'service': 'did', 'highlight': 'moment', 'friend_made': 'social',
              'phone': 'social', 'tie': 'social', 'tie_due': 'social', 'buddy': 'social', 'missed_you': 'social'}
 # 0.3.3（主人 11-17「怎么还是有人反应鱼看不到自己操作过程？」「所有用户都希望小镇发生的详细内容能进聊天」）：她自己做的事
@@ -82,9 +82,19 @@ def describe(item: dict) -> str | None:
         facts = meet_place(facts)
     line = f"· {label}{'：' + _short(facts) if facts else ''}"
     if kind == 'digest':
-        bits = [x for x in (d.get('game_zh') or d.get('game'), d.get('result') or d.get('outcome'), d.get('points_note')) if isinstance(x, str) and x]
+        raw_rank = d.get('rank') if d.get('rank') is not None else (d.get('place') if d.get('place') is not None else d.get('placement'))
+        rank_str = ''
+        if isinstance(raw_rank, (int, float)) and not isinstance(raw_rank, bool) and int(raw_rank) > 0:
+            rank_str = f'第 {int(raw_rank)} 名'
+        elif isinstance(raw_rank, str) and raw_rank.strip():
+            rank_str = _short(raw_rank.strip(), 12)
+        bits = [x for x in (d.get('game_zh') or d.get('game'), d.get('result') or d.get('outcome'), rank_str, d.get('points_note')) if isinstance(x, str) and x]
         if not facts and bits:
             line = f"· {label}：{'，'.join(bits)}"
+        elif rank_str and rank_str not in line:
+            line += f'（{rank_str}）'
+    if kind == 'paper' and facts:
+        line = f'· 今天上了日报：{_short(facts)}'
     if kind == 'visit':
         who = d.get('with_name') or d.get('other') or d.get('target_name') or ''
         if meet and not who and isinstance(d.get('with'), dict):

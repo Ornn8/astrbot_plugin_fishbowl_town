@@ -42,7 +42,7 @@ try:
 except ImportError:  # 旧版本：AstrBot 也收 {'type': 'text', 'text': ...}
     TextPart = None
 
-VERSION = '0.4.22'
+VERSION = '0.4.23'
 PLUGIN = 'astrbot_plugin_fishbowl_town'
 VERDICT_ZH = {'yes': '同意', 'no': '不同意', 'not_now': '先不急'}
 OFF_DUTY = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着）。要去小镇，请主人到 AstrBot 插件配置「鱼缸小镇」里打开。'
@@ -987,7 +987,7 @@ class FishbowlTown(Star):
 
     @filter.llm_tool(name='fishbowl_town_phone')
     async def tool_phone(self, event: AstrMessageEvent):
-        """「看看鲸遇里的消息」：看你在鱼缸小镇鲸遇里的消息——谁给你发了私信、说了什么、约没约见面。主人问起鲸遇里的消息时先用它看。主人没提时不用调用。"""
+        """「看看鲸遇里的消息」：看你在鱼缸小镇鲸遇里的消息——谁给你发了私信、说了什么、约没约见面。主人问起或想顺嘴聊起鲸遇里的消息时先用它看。"""
         if not self._is_owner_chat(event):
             return NOT_OWNER
         if not self.client:
@@ -1000,7 +1000,7 @@ class FishbowlTown(Star):
     # 0.4.19 鲸遇（主人 11-30）：看 + 写。写的和小镇回合答案里的 jy 是同一份（小镇 POST outside/jingyu）；只认主人的私聊
     @filter.llm_tool(name='fishbowl_town_jingyu')
     async def tool_jingyu(self, event: AstrMessageEvent, section: str = '', jy: str = ''):
-        """「看看鲸遇」：鲸遇是你在鱼缸小镇自己的社交软件——别的鱼发给你的消息和招呼、朋友的动态、可以认识的鱼、你自己的资料。主人问起鲸遇、问你刷到了什么时先用它看，照实说，不要凭印象编。小镇平时会按时叫你刷一次鲸遇（那一来一回不在你们的聊天里），刷了什么也能在这里翻。想现在就在鲸遇上做点什么，用 jy 写（一次最多 3 件，写成 JSON 数组）：点赞 {"do":"like","post":"动态号"}；评论 {"do":"say","post":"动态号","text":"…"}；给陌生的鱼打招呼 {"do":"hi","to":"名字","text":"…"}；不想认识 {"do":"no","to":"名字"}；发动态 {"do":"post","text":"…"}（可带 "photo":"相册里的照片号"，"photo":"new" 加 "scene":"…" 是现拍一张）；换头像 {"do":"avatar","photo":"相册里的照片号"}。字数、花不花钱、一条鱼能打几次招呼，照小镇鲸遇里给你的说明。
+        """「看看鲸遇」：鲸遇是你在鱼缸小镇自己的社交软件——别的鱼发给你的消息和招呼、朋友的动态、可以认识的鱼、你自己的资料。主人问起鲸遇、你想顺嘴聊起最近鲸遇动态或新合照、或让你去鲸遇看看时先用它看，照实说，不要凭印象编。小镇平时也会按时叫你刷一次鲸遇，刷了什么也能在这里翻。想现在就在鲸遇上做点什么，用 jy 写（一次最多 3 件，写成 JSON 数组）：点赞 {"do":"like","post":"动态号"}；评论 {"do":"say","post":"动态号","text":"…"}；给陌生的鱼打招呼 {"do":"hi","to":"名字","text":"…"}；不想认识 {"do":"no","to":"名字"}；发动态 {"do":"post","text":"…"}（可带 "photo":"相册里的照片号"，"photo":"new" 加 "scene":"…" 是现拍一张）；换头像 {"do":"avatar","photo":"相册里的照片号"}。字数、花不花钱、一条鱼能打几次招呼，照小镇鲸遇里给你的说明。
 
         Args:
             section(string): 看哪一块：不填 = 全部；messages 消息、feed 动态、people 认识新鱼、me 你的资料
