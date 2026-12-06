@@ -137,7 +137,7 @@ class Runner:
                 'turn_id': turn.get('turn_id') or '',
                 'ref': ctx_info['ref'],
                 'kind': turn.get('kind') or '',
-                'scene': scene_of_turn(turn),
+                'scene': scene_of_turn(turn, answer),
                 'with': ctx_info['peer'],
                 'place': ctx_info['place'],
                 'req': ctx_info['req'],

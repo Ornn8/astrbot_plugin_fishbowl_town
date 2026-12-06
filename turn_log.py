@@ -256,7 +256,8 @@ class TurnLog:
             sc = SCENE_ZH.get(r.get('scene') or '', r.get('scene') or '回合')
             who = f" · 对象:{r['with']}" if r.get('with') else ''
             where = f" · 地点/玩法:{r['place']}" if r.get('place') else ''
-            ids = ' '.join(x for x in (f"turn={r['turn_id']}" if r.get('turn_id') else '', f"ref={r['ref']}" if r.get('ref') else '') if x)
+            ids = ' '.join(x for x in (f"单号={r['turn_id']}" if r.get('turn_id') else '', f"ref={r['ref']}" if r.get('ref') else '') if x)
+            is_local = r.get('source') != 'platform_ghost' and not r.get('timeout') and r.get('source') != 'timeout_default'
             if r.get('source') == 'platform_ghost':
                 src = f"平台代写（收费 ¥{r['price_yuan']}）" if r.get('price_yuan') else '平台代写'
             elif r.get('timeout') or r.get('source') == 'timeout_default':
@@ -266,7 +267,8 @@ class TurnLog:
                 ms_part = f" ({r['ms']}ms)" if r.get('ms') else ''
                 src = f"本机模型{model_part}{ms_part}"
             text = r.get('spoken') or r.get('reply') or '（无台词）'
-            lines.append(f"- {_bj_clock(r['ts'])} [{sc}]{who}{where}{f' ({ids})' if ids else ''}｜来源：{src}｜原话：{text}")
+            label = f'你说：「{text}」' if is_local else f'记录：{text}'
+            lines.append(f"- {_bj_clock(r['ts'])} [{sc}]{who}{where}{f' ({ids})' if ids else ''}｜来源：{src}｜{label}")
         return '\n'.join(lines)
 
     def impression_index(self, *, now_s: float | None = None, max_chars: int = IMPRESSION_MAX_CHARS) -> str:
