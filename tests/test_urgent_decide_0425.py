@@ -1,6 +1,6 @@
 """0.4.25（12-06 B11）：
-1. treat_ask 与现网带着请客邀请的 world 唤醒进急事（role='rules'），不被 120 分钟思考锁推迟，也不被休眠跳过；
-2. 有明确目标的 pulled（待办打算 / 刚钉过的岛上动作 / 包里带请客邀请或主人托话）直接走 role='pull'；无目标启动空拉照旧；
+1. treat_ask、带着请客邀请的 world 或 pulled 唤醒统一进急事（role='rules'），不被 120 分钟思考锁推迟，也不误说「你刚才说要去小镇」；
+2. 有明确目标的 pulled（仅待办打算或主人托话，与 DSH 一致不认 pins）直接走 role='pull'；无目标启动空拉照旧；
 3. 版本号同步升至 0.4.25。
 """
 from __future__ import annotations
@@ -10,7 +10,7 @@ import re
 import time
 from pathlib import Path
 
-from astrbot_plugin_fishbowl_town.chat_decide import ChatDecide, has_pull_target
+from astrbot_plugin_fishbowl_town.chat_decide import ChatDecide, decided_line, has_pull_target
 from astrbot_plugin_fishbowl_town.journal import Journal, has_treat_ask
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,19 +74,31 @@ def test_journal_skip_wakes_resting_fish_for_treat_ask_and_world_treat(tmp_path)
     assert j.skip(_turn('s3', ['world'], '码头上很安静')) is not None
 
 
-def test_targeted_pulled_bypasses_120m_lock_while_bare_startup_pulled_defers(tmp_path):
+def test_pulled_treat_routes_to_rules_and_pull_stays_for_wish_or_errand(tmp_path):
     d, j, _now = _make_decide(tmp_path)
     bare = _turn('p0', ['pulled', 'table'], '码头上有人在泡水。')
     assert has_pull_target(bare, j) is False
     assert d.route(bare).get('answer')
 
+    # pulled 带请客：排在 pull 之前走 rules，不误报「你刚才说要去小镇」
     treat_pull = _turn('p1', ['pulled', 'wake'], '小柒请你去「面馆」吃面（treat_ok）')
-    assert has_pull_target(treat_pull, j) is True
-    assert d.route(treat_pull) == {'role': 'pull'}
+    assert has_pull_target(treat_pull, j) is False
+    r_treat = d.route(treat_pull)
+    assert r_treat == {'role': 'rules'}
+    line = decided_line(r_treat['role'], {'action': 'none', 'plan': {'doing': '应约去面馆'}})
+    assert '有件事要马上回' in line and '你刚才说要去小镇' not in line
 
+    # 仅有 pins 但无待办打算、无主人托话的 pulled：与 DSH 一致不触发 pull
+    j.pin('刚给热饭铺补了面粉', eta_min=10)
+    assert has_pull_target(bare, j) is False
+    assert d.route(bare).get('answer')
+
+    # 包里带主人托话/答应主人的事的 pulled：走 pull
     errand_pull = _turn('p2', ['pulled'], '你答应主人的事：去看看面铺')
+    assert has_pull_target(errand_pull, j) is True
     assert d.route(errand_pull) == {'role': 'pull'}
 
-    j.pin('刚给热饭铺补了面粉', eta_min=10)
+    # 手上有待办打算（非 own）的 pulled：走 pull
+    j.wish('去河边转转', own=False)
     assert has_pull_target(bare, j) is True
     assert d.route(bare) == {'role': 'pull'}

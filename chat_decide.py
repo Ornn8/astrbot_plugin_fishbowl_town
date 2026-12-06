@@ -41,12 +41,8 @@ PULL_TARGET_RE = re.compile(r'主人托的话|你答应主人的事|主人的话
 
 
 def has_pull_target(turn: dict | None, journal) -> bool:
-    """这一回合是不是「有明确目标的 pulled」（非启动/重连空拉）：手上有待办打算、刚钉过岛上动作，或包里自带请客/主人托话目标。"""
+    """这一回合是不是「有明确目标的 pulled」（非启动/重连空拉）：只认手上待办打算或包里带主人托话；请客在 _pick() 里先走 rules。"""
     if journal and journal.pending_wish():
-        return True
-    if journal and hasattr(journal, 'pins') and journal.pins():
-        return True
-    if has_treat_ask(turn):
         return True
     msgs = ((turn or {}).get('packet') or {}).get('messages') or []
     for m in msgs:
@@ -340,9 +336,9 @@ class ChatDecide:
             return {'role': 'rules'}
         if self.j.wish_is_own() and self.j.pending_wish():
             return {'role': 'execute'}
-        if any(r in URGENT for r in reasons) or ('world' in reasons and has_treat_ask(turn)):
+        if any(r in URGENT for r in reasons) or (('world' in reasons or PULLED in reasons) and has_treat_ask(turn)):
             return {'role': 'rules'}
-        # 0.4.6 / 0.4.25（12-06 B11）：有明确目标的 pulled（待办打算 / 刚钉过的动作 / 包里带请客或主人托话）直接走 role pull；无目标启动空拉照旧
+        # 0.4.6 / 0.4.25（12-06 B11）：有明确目标的 pulled（仅待办打算或主人托话）直接走 role pull；请客已在上面走 rules；无目标启动空拉照旧
         if PULLED in reasons and has_pull_target(turn, self.j):
             return {'role': 'pull'}
         umo = self.home_umo()
