@@ -1036,11 +1036,11 @@ class FishbowlTown(Star):
 
     @filter.llm_tool(name='fishbowl_my_log')
     async def tool_my_log(self, event: AstrMessageEvent, limit: int = 8, scene: str = '', ref: str = '', query: str = ''):
-        """「查我在岛上的记录」：查本机记下的你在鱼缸岛每一回合的逐字原话、回执号（turn_id / ref）、所用模型与耗时，并标明哪些是你本机模型说的、哪些是超时默认步骤、哪些是平台代写。主人问起「你刚在岛上跟谁说了啥」「是不是平台编的」「有没有回执」「门后/串门/鲸遇具体怎么答的」时用它查，照实答；主人没问时不用调用。
+        """「查我在岛上的记录」：查本机记下的你在鱼缸岛每一回合的逐字原话、回执号（turn_id / ref）、所用模型与耗时，并标明哪些是你本机模型说的、哪些是超时默认步骤、哪些是平台代写。主人问起「你刚在岛上跟谁说了啥」「串门说了啥」「是不是平台编的」「有没有回执」「门后/串门/鲸遇具体怎么答的」时优先用它查，照实答；不填 scene 返回最近全部场景（串门/门后/超时默认等）；主人没问时不用调用。
 
         Args:
             limit(number): 返回最近几条（默认 8，最多 30）
-            scene(string): 按场景筛：visit / meet / jingyu / door / agency / game / activity / build / timeout_default / platform_ghost（可选）
+            scene(string): 按场景筛：visit / meet / jingyu / door / agency / game / activity / build / timeout_default / platform_ghost（留空返回全部场景）
             ref(string): 按 ref 或 turn_id 查（可选）
             query(string): 按对方名字、地点或关键词查（可选）
         """
@@ -1050,14 +1050,19 @@ class FishbowlTown(Star):
 
     @filter.llm_tool(name='fishbowl_town_chats')
     async def tool_chats(self, event: AstrMessageEvent, n: int = 0):
-        """「翻串门记录」：看你在鱼缸小镇最近的串门（谁来找你、你去找谁、聊了什么），填 n 就看那一次的逐句原话（1 是最近的一次）。主人问起你和哪条鱼聊过什么、谁请你吃了喝了什么时先用它查，照原话讲。主人没问时不用调用。
+        """「翻串门记录」：查小镇服务端存档的串门记录（谁来找你、你去找谁、聊了什么），填 n 看那一次的逐句原话（1 是最近的一次）。要查本机每回合逐字原话、回执号、所用模型耗时或确认是不是平台代写，优先用 fishbowl_my_log。主人没问时不用调用。
 
         Args:
             n(number): 看第几次的原话（1 是最近的一次）；不填就列最近的串门
         """
         if not self._is_owner_chat(event):
             return NOT_OWNER
-        return await self._chats(int(n or 0), '你', '（用这个工具填 n 看那一次的原话）')
+        res = await self._chats(int(n or 0), '你', '（用这个工具填 n 看那一次的原话）')
+        if isinstance(res, str) and (res.startswith('现在翻不了串门记录') or '最近没有串门' in res):
+            local = self.turn_log.format_query(limit=8, scene='meet')
+            if local and '没有查到' not in local:
+                return f'{res}\n\n{local}'
+        return res
 
     @filter.llm_tool(name='fishbowl_town_album')
     async def tool_album(self, event: AstrMessageEvent):
