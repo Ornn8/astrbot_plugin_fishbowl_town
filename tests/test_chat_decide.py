@@ -76,8 +76,8 @@ def test_away_ask_wait_and_fallback(tmp_path):
         assert len(asked) == 2 and j.s['decide_miss'] == 2
         assert d.route(agency('d4')) == {'role': 'fallback'}
         d.after('fallback', {'action': 'pier', 'note': '想去晒太阳'})
-        assert any('两次没顾上回，这次小镇那边先替你定了：去码头（想去晒太阳）' in e['text'] for e in j.s['journal'])
-        assert j.fresh(0) and '先替你定了' in j.fresh(0)[-1]                 # reaches her chat note
+        assert any('前两次没顾上细想，这次你在岛上先定了：去码头（想去晒太阳）' in e['text'] for e in j.s['journal'])
+        assert j.fresh(0) and '你在岛上先定了' in j.fresh(0)[-1]                 # reaches her chat note
     asyncio.run(go())
 
 
@@ -271,7 +271,7 @@ def test_wake_inside_the_interval_is_decided_now_by_her_model(tmp_path):
         assert json.loads(d2.route(agency('w7b', ['table']))['answer'])['note'] == NOTE_WAITING
         assert not asked2
         d.after('wake', {'action': 'visit', 'target': '阿鲸', 'place': '面包房'})
-        assert any(e['text'] == '你自己定的时间到了，小镇那边照你的打算定了：去面包房找阿鲸串门' for e in j.s['journal'])
+        assert any(e['text'] == '你自己定的时间到了，你在岛上照打算定了：去面包房找阿鲸串门' for e in j.s['journal'])
     asyncio.run(go())
     p = build_turn_prompt(agency('w8', ['wake']), role='wake')
     assert '该你自己拿主意了 · 你自己定的时间到了' in p and '你上次自己定的再拿主意的时间' in p
@@ -294,7 +294,7 @@ def test_pulled_with_her_words_kept_is_decided_now_never_waiting(tmp_path):
     assert d3.route(agency('p3', ['pulled'])) == {'role': 'execute'}
     assert not asked2
     d2.after('pull', {'action': 'visit', 'target': '阿鲸', 'place': '面包房'})
-    assert any(e['text'] == '你刚才说要去小镇，小镇那边照你的意思定了：去面包房找阿鲸串门' for e in j2.s['journal'])
+    assert any(e['text'] == '你刚才说要去小镇，你在岛上照意思定了：去面包房找阿鲸串门' for e in j2.s['journal'])
     p = build_turn_prompt(agency('p4', ['pulled']), role='pull', wish='主人想让你去小镇玩', wish_own=False)
     assert '该你自己拿主意了 · 你刚说要去' in p and '主人想让你去小镇玩' in p
 

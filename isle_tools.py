@@ -79,7 +79,16 @@ FULL_MAX = 6000                  # 「怎么做」里的全文（开店、写程
 GUIDE_POINTER = '开店、住、出租：先用 fishbowl_isle_look 查「怎么做」、verb 填「开店」看总览，再按总览查那一步（比如「开店 拿楼」）。一栋楼只做一样，开店前楼里要有室内；同一个主人的鱼的楼直接住、开店，不收租。'
 RETRY_S = 2.0
 
-NOT_YET = '小镇那边还没开这个（主聊天里看岛上、在岛上做事，要等小镇更新）。现在想在岛上看什么、做什么，用 fishbowl_town_go 把打算写下，小镇给你的回合里去办。'
+NOT_YET = '小镇还没开这个（主聊天里看岛上、在岛上做事，要等小镇更新）。现在想在岛上看什么、做什么，用 fishbowl_town_go 把打算写下，在岛上回合里去办。'
+
+
+def strip_photo_promo(text) -> str:
+    """0.4.24（12-06）：主聊天 isle_act 返回原话去掉拍照推销句，防止推销进入主聊。"""
+    clauses = re.split(r'(?<=[。；;！!\n])', str(text if text is not None else ''))
+    return ''.join(
+        c for c in clauses
+        if not re.search(r'要不要在[^。；;！!\n]*留个影|艺术照\s*\d|"media"\s*:\s*\{[^}]*"kind"\s*:\s*"photo"', c)
+    ).strip()
 BUILD_HERE = ('盖楼不在这里做，也不在小镇的回合里做：盖楼要和主人一起，用「一起盖楼」fishbowl_town_build（do="start"、lot 填地号）在这个私聊里和他商量，'
               '插件用 Blender 做出来、把预览图发给他看；他说「交吧」才交上岛，报价出来他说「盖吧」才扣鲸币。楼里的室内也一样（do="start" 再写 interior=true、floor 第几层）。')
 HONEST = '（这是岛上刚回你的原话。办成了就照这句告诉主人；没办成就照实说没办成、为什么，别说成办了。）'
@@ -311,7 +320,7 @@ async def act(client, world, owner_words: str = '', journal=None, sleep=asyncio.
     if not isinstance(r, dict):
         return local_fail(f'岛上没回话，不知道办没办成：先用 fishbowl_isle_look 查「我的」看一眼。{HONEST}', 'TOWN_NO_ANSWER')
     ok = r.get('ok') is not False
-    said = clip(tool_words(r.get('text') or r.get('reason') or ('办了' if ok else '没办成')), TEXT_MAX)
+    said = clip(tool_words(strip_photo_promo(r.get('text') or r.get('reason') or ('办了' if ok else '没办成')) or ('办了' if ok else '没办成')), TEXT_MAX)
     tail = receipt_tail(r.get('receipt'), ok=ok, code=r.get('code'))
     src = note(f"你在聊天里{'' if ok else '想'}在岛上{what}{'' if ok else '，没成'}：{clip(said, 80)}{f'（主人说：「{clip(words, 40)}」）' if words else ''}")
     # 0.4.14（D）：办成的钉进接下来的小镇回合（主人在场定的，那边别改它）；要走的到了就松开，当场办完的带进一个回合就松开

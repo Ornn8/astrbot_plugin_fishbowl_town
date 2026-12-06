@@ -75,5 +75,5 @@ def test_the_town_session_hears_a_friend_is_calling_and_her_chat_says_so(tmp_pat
     assert '有朋友叫你' in text and '「这会儿」那一行' in text and '你自己定的时间到了' not in text
     d, j, *_ = world(tmp_path)
     d.after('friend', {'action': 'none', 'note': '过去坐坐'})             # what her chat is told afterwards
-    assert '有朋友叫你，小镇那边当场替你定了' in j.report()
+    assert '有朋友叫你，你在岛上当场定了' in j.report()
     assert decided_line('wake', {'action': 'none'}).startswith('你自己定的时间到了')

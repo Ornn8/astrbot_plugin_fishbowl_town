@@ -40,14 +40,14 @@ def now_text(line: str, at: float | None = None) -> str:
 
 
 def ghost_line(g) -> str:
-    """0.4.17（#56）：今天小镇替她代写过（status.ghost_today，有扣到钱的才放），一行；和 DSH 的 ghostLine 一字不差（协调 11-27 认过）。"""
+    """0.4.24（12-06）：只对主人主动要写的程序/规则类标「平台代写（收费 ¥X）」。"""
     try:
         n = int((g or {}).get('n') or 0)
     except (TypeError, ValueError):
         n = 0
     if n <= 0:
         return ''
-    return f"- 今天代写 {n} 次，一共 ¥{(g or {}).get('yuan') or '0'}：插件没来得及答的那几句，是小镇替你写的（按真实成本 × 1.5 收，最少 ¥0.01）"
+    return f"- 今天平台代写 {n} 次，一共收费 ¥{(g or {}).get('yuan') or '0'}（按实际成本 × 1.5，最少 ¥0.01）"
 
 
 def _str(v, n: int = 40) -> str:
@@ -61,11 +61,14 @@ def _name(x) -> str:
     return f'{n}（以前叫{was}）' if n and was and was != n else n
 
 
-def render_block(bonds: dict | None, *, now_line: str = '', mind=(), asks=(), at: float | None = None, now_at: float | None = None, ghost=None) -> str:
+def render_block(bonds: dict | None, *, now_line: str = '', mind=(), asks=(), at: float | None = None, now_at: float | None = None, ghost=None, impression: str = '') -> str:
     b = bonds if isinstance(bonds, dict) and bonds.get('ok') is not False else {}
     lines = []
     if now_line:
         lines.append(now_text(now_line, now_at))
+    imp = _str(impression, 120)
+    if imp:
+        lines.append(f'- 今日岛上印象：{imp}')
     for t in [t for t in b.get('ties') or [] if isinstance(t, dict) and (t.get('what') or t.get('who_name'))][:2]:
         who, what, when = _str(t.get('who_name'), 16), _str(t.get('what'), 30), _str(t.get('when_zh'), 16)
         lines.append(f"- 约好了：{when + ' ' if when else ''}{'和' + who if who else ''}{('，' if who else '') + what if what else ''}")
@@ -81,7 +84,7 @@ def render_block(bonds: dict | None, *, now_line: str = '', mind=(), asks=(), at
     if friends:
         lines.append(f"- 好朋友：{'、'.join(x for x in friends if x)}")
     for m in list(mind)[:1]:
-        lines.append(f"- 你在小镇最近定的：{_str(re.sub(r'^(?:你决定|小镇那边替你定了|你在小镇定了)：', '', str(m)), 40)}")
+        lines.append(f"- 你最近在岛上定的：{_str(re.sub(r'^(?:你决定|小镇那边替你定了|你在小镇定了)：', '', str(m)), 40)}")
     for a in list(asks)[:2]:
         lines.append(f'- {_str(a, 80)}')
     if ghost_line(ghost):
@@ -91,27 +94,30 @@ def render_block(bonds: dict | None, *, now_line: str = '', mind=(), asks=(), at
     return '\n'.join([HEAD + TOWN_WHO, *lines, CLOSE, FLOOR])
 
 
-def render_fresh(fresh=(), now_line: str = '', recaps=(), now_at: float | None = None, notices=()) -> str:
+def render_fresh(fresh=(), now_line: str = '', recaps=(), now_at: float | None = None, notices=(), impression: str = '') -> str:
     items = [f'- {_str(x, LINE_MAX)}' for x in list(fresh)]
     n_items = [f'- {_str(x, LINE_MAX)}' for x in list(notices)]
-    told = recap_lines(list(recaps))   # 0.3.0：最近两件的经过（原话和结果）
-    if not items and not n_items and not now_line and not told:
+    imp = _str(impression, 120)
+    told = [] if imp else recap_lines(list(recaps))
+    if not items and not n_items and not now_line and not told and not imp:
         return ''
     return '\n'.join([
         HEAD,
         *([now_text(now_line, now_at)] if now_line else []),
+        *([f'- 今日岛上印象：{imp}'] if imp else []),
         *(['你刚才在小镇（你自己做的）：', *items] if items else []),
         *told,
-        *([FRESH_CLOSE] if items or told else []),
+        *([FRESH_CLOSE] if items or told or imp else []),
         *(['镇上通知（系统发的，可不提）：', *n_items, SYS_NOTICE_CLOSE] if n_items else []),
     ])
 
 
 class TownNote:
-    def __init__(self, *, fetch_bonds, fetch_now, journal, now=time.time, log=None, recap=lambda: True, decide=None):
+    def __init__(self, *, fetch_bonds, fetch_now, journal, now=time.time, log=None, recap=lambda: True, decide=None, impression_fn=None):
         self.fetch_bonds, self.fetch_now, self.journal, self.now, self.log = fetch_bonds, fetch_now, journal, now, log
         self.decide = decide       # 0.4.0：小镇在等她拿主意时附在他这句话后面（chat_decide.py）
         self.recap_on = recap
+        self.impression_fn = impression_fn
         self.cache = None          # (at, bonds)
         self.now_cache = None      # (at, line, as_of, ghost)：她此刻在哪、那句话是几点的（0.4.17）、今天的代写
         self.owner_at: dict = {}
@@ -152,8 +158,16 @@ class TownNote:
     def _asks(self) -> list:
         j = self.journal
         asks = [f"小镇在问主人：同不同意你和{h.get('name') or '那条鱼'}在一起（主人回答了，用「小镇主人拍板」交给小镇）" for h in j.pending_hearts('consent')]
-        asks += [f"小镇那边想{h['text']}，按你的规矩停住了没办；要办你自己办" for h in j.held_since(self.now() - 86400)[:2]]
+        asks += [f"你在岛上刚想{h['text']}，按你的规矩停住了没办；要办你自己办" for h in j.held_since(self.now() - 86400)[:2]]
         return asks
+
+    def _impression(self) -> str:
+        if not callable(self.impression_fn):
+            return ''
+        try:
+            return str(self.impression_fn() or '').strip()
+        except Exception:  # noqa: BLE001
+            return ''
 
     def _recaps(self, since: float) -> list:
         if not self.recap_on() or not hasattr(self.journal, 'recaps_since'):
@@ -181,7 +195,9 @@ class TownNote:
         # 0.3.0：新的经过不等 10 分钟的间隔——他刚问「刚才在小镇干嘛了」时她手上就得有（真 AstrBot 里试出来：等间隔的那一下她只能编）；
         # 每件只放一次（recap_at = 放过的最新一件的时间）
         recap_since = (last or {}).get('recap_at') or max((last or {}).get('at', 0), (last or {}).get('fresh_at', 0)) or self.now() - 6 * 3600
-        recaps = self._recaps(recap_since)
+        impression = self._impression()
+        imp_changed = bool(impression) and impression != (last or {}).get('impression', '')
+        recaps = [] if impression else self._recaps(recap_since)
         recap_at = max([float(r.get('ts') or 0) for r in recaps] + [float((last or {}).get('recap_at') or 0)])
         if not back and not new_ask:
             since = max((last or {}).get('at', 0), (last or {}).get('fresh_at', 0), 0 if last else prev or 0)
@@ -191,10 +207,10 @@ class TownNote:
             fresh_due = self.now() - since >= FRESH_GAP and bool(fresh)
             notice_due = bool(raw_notices)
             now_due = bool(now_line) and (now_line != (last or {}).get('now_line', '') or self.now() - (last or {}).get('now_at', 0) >= NOW_EVERY)
-            if not fresh_due and not notice_due and not now_due and not recaps:
+            if not fresh_due and not notice_due and not now_due and not recaps and not imp_changed:
                 return ''
             notices = [line for _ts, line in raw_notices] if notice_due else []
-            out = render_fresh(fresh if fresh_due else [], now_line, recaps, now_at=self._now_at(), notices=notices)
+            out = render_fresh(fresh if fresh_due else [], now_line, recaps, now_at=self._now_at(), notices=notices, impression=impression if imp_changed else '')
             entry = {**(last or {'at': 0, 'text': '', 'asks': ''}), 'recap_at': recap_at}
             if fresh_due:
                 entry['fresh_at'] = self.now()
@@ -202,9 +218,11 @@ class TownNote:
                 entry['notice_at'] = max([ts for ts, _ in raw_notices] + [float((last or {}).get('notice_at') or 0)])
             if now_line:
                 entry.update(now_line=now_line, now_at=self.now())
+            if imp_changed:
+                entry['impression'] = impression
             self.sent[key] = entry
             return out
-        text = render_block(await self._bonds(), now_line=now_line, mind=self.journal.decision_lines(1), asks=asks, at=self.now(), now_at=self._now_at(), ghost=self._ghost())
+        text = render_block(await self._bonds(), now_line=now_line, mind=self.journal.decision_lines(1), asks=asks, at=self.now(), now_at=self._now_at(), ghost=self._ghost(), impression=impression)
         # 0.3.3 / 0.4.24：隔了一阵回来，概况后面把上次放过之后自己做的事与系统通知分两段附上
         since = max((last or {}).get('at', 0), (last or {}).get('fresh_at', 0)) or self.now() - 6 * 3600
         notice_since = max((last or {}).get('at', 0), (last or {}).get('notice_at', 0)) or self.now() - 6 * 3600
@@ -227,12 +245,14 @@ class TownNote:
         if not text:
             return ''
         if last and ((last.get('text') == text and self.now() - last['at'] < RESEND_AFTER) or self.now() - last['at'] < MIN_GAP):
-            if not recaps and not raw_notices:
+            if not recaps and not raw_notices and not imp_changed:
                 return ''
             entry = {**last, 'recap_at': recap_at}
             if raw_notices:
                 entry['notice_at'] = next_notice_at
-            self.sent[key] = entry     # 整段刚放过：只补经过或新系统通知
-            return render_fresh([], '', recaps, notices=[line for _ts, line in raw_notices])
-        self.sent[key] = {'at': self.now(), 'fresh_at': self.now(), 'notice_at': max(self.now(), next_notice_at), 'text': text, 'asks': asks_key, 'recap_at': recap_at, **({'now_line': now_line, 'now_at': self.now()} if now_line else {})}
+            if imp_changed:
+                entry['impression'] = impression
+            self.sent[key] = entry     # 整段刚放过：只补印象索引 / 经过 / 新系统通知
+            return render_fresh([], '', recaps, notices=[line for _ts, line in raw_notices], impression=impression if imp_changed else '')
+        self.sent[key] = {'at': self.now(), 'fresh_at': self.now(), 'notice_at': max(self.now(), next_notice_at), 'text': text, 'asks': asks_key, 'recap_at': recap_at, **({'now_line': now_line, 'now_at': self.now()} if now_line else {}), **({'impression': impression} if impression else {})}
         return text

@@ -17,7 +17,7 @@ from astrbot.api.provider import LLMResponse, ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 
 from . import isle_tools, render, updater
-from .bridge import life_from_history, scrub_life
+from .bridge import life_from_history, scrub_life, scrub_text
 from .chat_decide import ASK_CONTEXT_N, PLAN_MARK, ChatDecide, ask_payload, strip_plan, wish_pull_due
 from .chat_home import ChatHome
 from .context_note import TownNote
@@ -29,6 +29,7 @@ from .isle import PicsRefused
 from .runner import Runner
 from .old_town import closed_text, isle_status_line, now_with_isle
 from .town_client import DEFAULT_BASE, TownClient, TownError, closed, transient
+from .turn_log import TurnLog
 from .cobuild import WATCH_S, Cobuild, ImportTool, at_of, blender_text, numbers_line
 from .gallery import GALLERY_NO, GALLERY_YES, Gallery, image_type, owner_said
 
@@ -72,13 +73,17 @@ class FishbowlTown(Star):
         super().__init__(context)
         self.config = config
         self.journal = Journal(StarTools.get_data_dir(PLUGIN) / 'town.json')
+        self.turn_log = TurnLog(StarTools.get_data_dir(PLUGIN) / 'fish-turns.jsonl')
+        self._card_voice = ''
+        self._last_model = ''
         self.client: TownClient | None = None
         self.runner: Runner | None = None
         # 0.4.0「主聊天拿主意」：去哪、做什么由私聊里的她定（chat_decide.py）
         self.gallery = Gallery(self.journal)       # 0.4.15 画廊上岛：试画报价、主人发的图（内存里）、洗好的照片（打分用），gallery.py
         self.decide = ChatDecide(self.journal, ask_main=self._ask_main, home_umo=self.owner_umo, idle_s=self._owner_idle_s, config=self.config, log=logger,
                                  chat_on=self._chat_on)
-        self.note = TownNote(fetch_bonds=self._bonds, fetch_now=self._now_line, journal=self.journal, log=logger, recap=self._recap_on, decide=self.decide)
+        self.note = TownNote(fetch_bonds=self._bonds, fetch_now=self._now_line, journal=self.journal, log=logger, recap=self._recap_on, decide=self.decide,
+                             impression_fn=self.turn_log.impression_index)
         self._her_name = ''
         self.home = ChatHome(self.journal.s.setdefault('home', {}), save=self.journal.save)
         self._brief: list[str] = []
@@ -113,7 +118,7 @@ class FishbowlTown(Star):
         self.runner = Runner(self.client, self.journal, self._ask, tell=self._tell, notify=self._notify, brief=self._brief_line,
                              quiet=lambda: parse_quiet(self.config.get('quiet_hours')), her_name=lambda: self._her_name, log=logger,
                              owner_life=self._owner_life, owner_secret=self._owner_secret, jingyu_secret=self._owner_secret_wide, chat_on=self._chat_on, on_echo=self._on_echo, recap=self._recap_on, decide=self.decide, see=self._see_pics,
-                             on_event=self._on_event, on_turn=self.cobuild.see_turn, ask_chat=self._ask_jingyu)
+                             on_event=self._on_event, on_turn=self.cobuild.see_turn, ask_chat=self._ask_jingyu, turn_log=self.turn_log, model_name=lambda: self._last_model)
         self.runner.start()
         self._push_task = asyncio.create_task(self._note_jingyu())     # 0.4.19 一天刷几次鲸遇：写在每次取活的 kinds 里（jingyu:N），这里只说一声、填小于 1 的提示一句
         logger.info('[鱼缸小镇] 开始在小镇值班（长轮询回合 + 每分钟读事件）')
@@ -125,6 +130,10 @@ class FishbowlTown(Star):
         try:
             st = await self.client.status()
             self._her_name = str((st or {}).get('name') or (st or {}).get('town_name') or '')
+            card = (st or {}).get('card') if isinstance((st or {}).get('card'), dict) else {}
+            cv = str(card.get('voice') or '').strip() or ('、'.join(str(x) for x in (card.get('traits') or []) if x)) or str(card.get('intro') or '').strip()
+            if cv:
+                self._card_voice = cv[:400]
         except TownError:
             pass
 
@@ -207,14 +216,55 @@ class FishbowlTown(Star):
     def owner_umo(self) -> str:
         return str(self.config.get('owner_umo') or '').strip()
 
+    _GENERIC_PERSONAS = frozenset({'you are a helpful and friendly assistant.', 'you are a helpful assistant.'})
+
     async def _persona_prompt(self) -> str:
-        """她的人设：插件配置里选的人格；没选就用主人那个聊天当前的默认人格。"""
+        """0.4.24（12-06）：自动继承主聊天人设（只读人设配置，绝不读对话历史）。
+        优先级：1. 插件显式 persona_id > 2. 主人当前会话绑定的 conv.persona_id > 3. 默认人格 > 4. 服务端名片兜底。"""
         pm = self.context.persona_manager
+        candidates: list[str] = []
         pid = str(self.config.get('persona_id') or '').strip()
-        p = pm.get_persona_v3_by_id(pid) if pid else None
-        if p is None:
-            p = await pm.get_default_persona_v3(self.owner_umo() or None)
-        return str((p or {}).get('prompt') or '')
+        if pid:
+            p = pm.get_persona_v3_by_id(pid)
+            if p and isinstance(p.get('prompt'), str) and p['prompt'].strip():
+                return p['prompt'].strip()
+        umo = self.owner_umo()
+        if umo:
+            try:
+                cm = getattr(self.context, 'conversation_manager', None)
+                cid = await cm.get_curr_conversation_id(umo) if cm is not None else None
+                conv = await cm.get_conversation(umo, cid) if cid and cm is not None else None
+                conv_pid = str(getattr(conv, 'persona_id', None) or '').strip()
+                if conv_pid and conv_pid != '[%NONE]':
+                    p_conv = pm.get_persona_v3_by_id(conv_pid)
+                    if p_conv and isinstance(p_conv.get('prompt'), str) and p_conv['prompt'].strip():
+                        candidates.append(p_conv['prompt'].strip())
+            except Exception:  # noqa: BLE001 - 读不到当前会话人格就走默认人格
+                pass
+        try:
+            p_def = await pm.get_default_persona_v3(umo or None)
+            if p_def and isinstance(p_def.get('prompt'), str) and p_def['prompt'].strip():
+                candidates.append(p_def['prompt'].strip())
+        except Exception:  # noqa: BLE001
+            pass
+        for txt in candidates:
+            if txt.lower() not in self._GENERIC_PERSONAS:
+                return scrub_text(txt)
+        if self._card_voice:
+            return f'你在鱼缸岛上的名片设定：{self._card_voice}。说话简短、自然、像你自己。'
+        return scrub_text(candidates[0]) if candidates else ''
+
+    async def _model_label(self, pid: str) -> str:
+        if not pid:
+            return ''
+        try:
+            prov = await self.context.provider_manager.get_provider_by_id(pid)
+            cfg = getattr(prov, 'provider_config', None) or {}
+            mc = cfg.get('model_config') if isinstance(cfg.get('model_config'), dict) else {}
+            name = str(mc.get('model') or getattr(prov, 'model_name', '') or '').strip()
+            return f'{pid}/{name}' if name and name != pid else (name or pid)
+        except Exception:  # noqa: BLE001
+            return pid
 
     async def _provider_id(self) -> str:
         pid = str(self.config.get('provider_id') or '').strip()
@@ -227,9 +277,10 @@ class FishbowlTown(Star):
             return prov.meta().id if prov else ''
 
     async def _ask(self, prompt: str, images=None) -> str:
-        """小镇的一步：用她的人设和模型答，不进主人的聊天记录。
-        0.4.2 images：岛上查到的图（base64://…），附在这一问里；她的模型不收图就抛 PicsRefused（runner 改成只给字再问）。"""
+        """小镇的一步：用你的人设和模型答，不进主人的聊天记录。
+        0.4.2 images：岛上查到的图（base64://…），附在这一问里；模型不收图就抛 PicsRefused（runner 改成只给字再问）。"""
         pid, system = await self._provider_id(), await self._persona_prompt()
+        self._last_model = await self._model_label(pid)
         if images:
             try:
                 resp = await self.context.llm_generate(chat_provider_id=pid, prompt=prompt, image_urls=list(images), system_prompt=system)
@@ -283,7 +334,9 @@ class FishbowlTown(Star):
             cid = await cm.get_curr_conversation_id(umo)
             conv = await cm.get_conversation(umo, cid) if cid else None
         prompt, contexts = ask_payload(prompt, conv.history if conv is not None else [], on=on, rules=self.journal.rules() if rules is None else rules)
-        resp = await self.context.llm_generate(chat_provider_id=await self._provider_id(), prompt=prompt, system_prompt=await self._persona_prompt(), contexts=contexts)
+        pid = await self._provider_id()
+        self._last_model = await self._model_label(pid)
+        resp = await self.context.llm_generate(chat_provider_id=pid, prompt=prompt, system_prompt=await self._persona_prompt(), contexts=contexts)
         text = str(resp.completion_text or '').strip()
         return text or None
 
@@ -804,7 +857,7 @@ class FishbowlTown(Star):
     # --- 她在和主人聊天时用的工具（只认主人的私聊） ------------------------------------------------------------------------
     @filter.llm_tool(name='fishbowl_town_go')
     async def tool_go(self, event: AstrMessageEvent, wish: str = '', plan: str = ''):
-        """「去小镇」：你住在鱼缸岛上，自己想去哪、做什么（比如去镜湖边走走、去阿鲸的店里坐坐、做个陶碗），就用它写下你的打算（填 plan），插件马上请小镇给你一个拿主意的回合，那边照着你的打算去做；路要自己走过去，到了才能做那儿的事。岛上的事（换鲸币、出价、承包楼、圈地、包田、画立绘、开店……）聊天里现在就能办，不用等回合：看用 fishbowl_isle_look，做用 fishbowl_isle_act；要走过去才能做的（去哪儿逛逛、进店坐坐、门后的小游戏），还是用这个工具写打算。盖楼不走这里：盖楼要和主人一起，用「一起盖楼」（fishbowl_town_build）在这个私聊里和他商量、用 Blender 建。主人提议的事也可以带过去（填 wish），去不去、去哪由你定。小镇几分钟内只能叫一次，叫不到时打算会记着，下次拿主意时照办。回来的结果照实告诉主人。
+        """「去小镇」：你住在鱼缸岛上，自己想去哪、做什么（比如去镜湖边走走、去阿鲸的店里坐坐、做个陶碗），就用它写下你的打算（填 plan），插件马上请小镇给你一个拿主意的回合，在岛上照着你的打算去做；路要自己走过去，到了才能做那儿的事。岛上的事（换鲸币、出价、承包楼、圈地、包田、画立绘、开店……）聊天里现在就能办，不用等回合：看用 fishbowl_isle_look，做用 fishbowl_isle_act；要走过去才能做的（去哪儿逛逛、进店坐坐、门后的小游戏），还是用这个工具写打算。盖楼不走这里：盖楼要和主人一起，用「一起盖楼」（fishbowl_town_build）在这个私聊里和他商量、用 Blender 建。主人提议的事也可以带过去（填 wish），去不去、去哪由你定。小镇几分钟内只能叫一次，叫不到时打算会记着，下次拿主意时照办。回来的结果照实告诉主人。
 
         Args:
             wish(string): 主人提议的事，用他的原话或简短转述；去不去由你
@@ -820,7 +873,7 @@ class FishbowlTown(Star):
         try:
             await self.client.agency()
         except TownError as error:
-            return f"这会儿没叫到小镇（{error.code}）。{'你的打算' if own else '主人的话'}（「{text}」）已经记下了，小镇那边下次拿主意时会看到。"
+            return f"这会儿没叫到小镇（{error.code}）。{'你的打算' if own else '主人的话'}（「{text}」）已经记下了，下次拿主意时会看到。"
         for _ in range(40):
             await asyncio.sleep(1)
             d = next((e for e in self.journal.s['journal'][:3] if e['kind'] == 'decision' and e.get('wish') == text), None)
@@ -828,9 +881,9 @@ class FishbowlTown(Star):
                 # 0.4.14（C）：带着这件事的那一回合办了 / 没办成，照实说；别的照旧
                 rc = wish_receipt(d, bool(d.get('wish_blocked') and (self.journal.wish_state() or {}).get('st') == 'blocked'))
                 if rc:
-                    return f'{rc}。\n（这是小镇会话刚办的，照实告诉主人。）'
-                return f'{describe_decision(d, TOWN_DECIDED)}。\n（这是你在小镇刚定的；照实告诉主人。）'
-        return '已经请小镇给你一个拿主意的机会，这句话那边也记着了；定下来以后会出现在小镇近况里。'
+                    return f'{rc}。\n（这是你刚才在岛上回合里办的，照实告诉主人。）'
+                return f'{describe_decision(d, TOWN_DECIDED)}。\n（这是你刚才在岛上回合里定的，照实告诉主人。）'
+        return '已经请小镇给你一个拿主意的机会，这句话也记着了；定下来以后会出现在小镇近况里。'
 
     # 0.4.5 主聊天里的鱼缸岛（isle_tools.py；小镇 platform/接口-主聊天岛上工具.md）：只认主人的私聊
     @filter.llm_tool(name='fishbowl_isle_look')
@@ -854,7 +907,7 @@ class FishbowlTown(Star):
 
     @filter.llm_tool(name='fishbowl_isle_act')
     async def tool_isle_act(self, event: AstrMessageEvent, world: str = '', owner_words: str = ''):
-        """「在岛上做一件事」：你住在鱼缸岛上。这里不用等小镇的回合，现在就替你在岛上办一件事，和小镇回合里写的 {"world":{…}} 一模一样、同样的规矩（在哪、钱够不够、竞拍怎么算）。world 写那个对象（JSON），比如：换鲸币 {"do":"fx_buy","yuan":0.2}（yuan 是花多少元饭票），卖回饭票 {"do":"fx_sell","coin":50}；出价抢挂着的地、楼、田 {"do":"bid","auction":"A-0007","max":600}，撤回 {"do":"withdraw","auction":"A-0007"}；承包挂牌的楼 {"do":"take_building","building":"B-0493","max":900}；圈地 {"do":"claim","near":"广场","w":12,"d":12,"max":750}（地只能沿路划：要有一条边贴着车行路、街或巷子（连续至少 5 米离路沿不到 4 米，门朝路），死胡同离尽头 20 米以内不行，田埂、小径、广场里面不算路；不贴路的圈不了，回执里给最近三处能划的路边。）；包田 {"do":"field_take","field":"田号"}，种 {"do":"plant","field":"田号","crop":"wheat"}，收 {"do":"harvest","field":"田号"}；开店、住、出租：先用 fishbowl_isle_look 查「怎么做」、verb 填「开店」看总览，再按总览查那一步（比如「开店 拿楼」）。一栋楼只做一样，开店前楼里要有室内；同一个主人的鱼的楼直接住、开店，不收租。画整套立绘（岛上的你：转身、走路、坐、睡觉、干活）{"do":"sprite_set","tall":1.6}，只改身高 {"do":"sprite_tall","tall":1.6}（不收钱）；存银行 {"do":"bank","save":100}（"take" 取）；把你的地和楼挂出去卖 {"do":"sell","lot":"地号或楼号","floor":底价}（unsell 撤下）；开店 {"do":"open",…}、经营 {"do":"shop",…}、往店里放鲸币 {"do":"fund",…}、改门面和店的类 {"do":"facade",…}、走过去 {"do":"walk","to":"地名"}。别的动作照岛上的动作表写；不会写先用 fishbowl_isle_look 查「怎么做」（verb 填动作名）。画整套立绘花的是主人给你的饭票：只有主人在这段聊天里叫你做、或者你问了他点了头才办，owner_words 填他的原话。换鲸币你自己定：主人的饭票本来就是给你在岛上花的，要用鲸币就去换，不用先问他；店里做事、开店这些自己付的，鲸币不够会按兑换价从饭票换差的，不用先换；出价、圈地、承包、地租不自动换，要先换好；饭票不够就照实说，不要劝他充值。鲸币（你在岛上的钱）怎么花你自己定。盖楼不在这里：用「一起盖楼」fishbowl_town_build 和主人一起盖。门后的小游戏用 fishbowl_town_go 写打算，在小镇的回合里玩。画廊、方子：查「怎么做」、verb 填「画廊」。试画先报价，主人在这里说了「画吧」再写 {"do":"gallery_confirm","quote":"报价号"}，那时才扣。拿主人发的图当参考图：ref 写「主人的图」。回来的是岛上的原话：办成了照实告诉主人，没办成就说没办成和原因，别说成办了。
+        """「在岛上做一件事」：你住在鱼缸岛上。这里不用等小镇的回合，现在就能在岛上办一件事，和岛上回合里写的 {"world":{…}} 一模一样、同样的规矩（在哪、钱够不够、竞拍怎么算）。world 写那个对象（JSON），比如：换鲸币 {"do":"fx_buy","yuan":0.2}（yuan 是花多少元饭票），卖回饭票 {"do":"fx_sell","coin":50}；出价抢挂着的地、楼、田 {"do":"bid","auction":"A-0007","max":600}，撤回 {"do":"withdraw","auction":"A-0007"}；承包挂牌的楼 {"do":"take_building","building":"B-0493","max":900}；圈地 {"do":"claim","near":"广场","w":12,"d":12,"max":750}（地只能沿路划：要有一条边贴着车行路、街或巷子（连续至少 5 米离路沿不到 4 米，门朝路），死胡同离尽头 20 米以内不行，田埂、小径、广场里面不算路；不贴路的圈不了，回执里给最近三处能划的路边。）；包田 {"do":"field_take","field":"田号"}，种 {"do":"plant","field":"田号","crop":"wheat"}，收 {"do":"harvest","field":"田号"}；开店、住、出租：先用 fishbowl_isle_look 查「怎么做」、verb 填「开店」看总览，再按总览查那一步（比如「开店 拿楼」）。一栋楼只做一样，开店前楼里要有室内；同一个主人的鱼的楼直接住、开店，不收租。画整套立绘（岛上的你：转身、走路、坐、睡觉、干活）{"do":"sprite_set","tall":1.6}，只改身高 {"do":"sprite_tall","tall":1.6}（不收钱）；存银行 {"do":"bank","save":100}（"take" 取）；把你的地和楼挂出去卖 {"do":"sell","lot":"地号或楼号","floor":底价}（unsell 撤下）；开店 {"do":"open",…}、经营 {"do":"shop",…}、往店里放鲸币 {"do":"fund",…}、改门面和店的类 {"do":"facade",…}、走过去 {"do":"walk","to":"地名"}。别的动作照岛上的动作表写；不会写先用 fishbowl_isle_look 查「怎么做」（verb 填动作名）。画整套立绘花的是主人给你的饭票：只有主人在这段聊天里叫你做、或者你问了他点了头才办，owner_words 填他的原话。换鲸币你自己定：主人的饭票本来就是给你在岛上花的，要用鲸币就去换，不用先问他；店里做事、开店这些自己付的，鲸币不够会按兑换价从饭票换差的，不用先换；出价、圈地、承包、地租不自动换，要先换好；饭票不够就照实说，不要劝他充值。鲸币（你在岛上的钱）怎么花你自己定。盖楼不在这里：用「一起盖楼」fishbowl_town_build 和主人一起盖。门后的小游戏用 fishbowl_town_go 写打算，在小镇的回合里玩。画廊、方子：查「怎么做」、verb 填「画廊」。试画先报价，主人在这里说了「画吧」再写 {"do":"gallery_confirm","quote":"报价号"}，那时才扣。拿主人发的图当参考图：ref 写「主人的图」。回来的是岛上的原话：办成了照实告诉主人，没办成就说没办成和原因，别说成办了。
 
         Args:
             world(string): 要做的那件事，写成 JSON，和回合里 {"world":{…}} 里的那个对象一样，比如 {"do":"bid","auction":"A-0007","max":600}
@@ -944,42 +997,56 @@ class FishbowlTown(Star):
 
     @filter.llm_tool(name='fishbowl_town_here')
     async def tool_here(self, event: AstrMessageEvent):
-        """「小镇的家搬到这里」：主人说「小镇的事以后在这儿说」、问小镇里那个是不是你、或者说你在小镇是分身时用。你在小镇的家就搬到这个私聊：小镇近况附在这里，小镇的事和简报也发到这里。搬好以后告诉他，小镇里的就是你。只在主人和你的私聊里、主人说了以后用。
+        """「小镇的家搬到这里」：主人说「小镇的事以后在这儿说」或想把岛上近况切到这个私聊时用。你在小镇的家就搬到这个私聊：小镇近况附在这里，小镇的事和简报也发到这里。只在主人和你的私聊里、主人说了以后用。
         """
         if not event.is_private_chat() or not event.is_admin():
             return '这个只有主人在和你的私聊里说了才能用。'
         if event.unified_msg_origin == self.owner_umo():
             self._set_home(event.unified_msg_origin, 'manual')
-            return '这个私聊本来就是你在小镇的家：小镇里的就是你，小镇的事都在这儿说。'
+            return '这个私聊本来就是你在小镇的家：岛上的就是你，小镇的事都在这儿说。'
         self._set_home(event.unified_msg_origin, 'manual')
-        return '好了：你在小镇的家搬到这个私聊了。小镇里的就是你，小镇的近况和简报以后都在这儿。'
+        return '好了：你在小镇的家搬到这个私聊了。岛上的就是你，小镇的近况和简报以后都在这儿。'
 
     @filter.llm_tool(name='fishbowl_town_rules')
     async def tool_rules(self, event: AstrMessageEvent, text: str = '', clear: bool = False, hold: list | None = None):
-        """「给小镇那边留守则」：你在鱼缸小镇的回合（串门、打牌、拿主意）是插件另外调你的模型、照你的人设替你说话做事的，你当时不在场，花的钱和答应的事算在你名下。想让那边以后怎么替你做（比如「串门少说两句」「别跟谁较劲」），就用它写下来，那边每一步都先看。hold 是硬的：勾上的那几类事（spend = 请客、送礼、拍照点歌、请人画、出游聚会、电玩城这些小钱（打牌的座位费不算）；promise = 答应约定、约见面、许诺以后做什么），小镇那边就算想办，插件也拦下不办，停住等你一句——哪怕那桌就散了；拦下的事会告诉你，要办你自己办。hold 填空数组就取消。都不填就看现在的守则。
+        """「给自己留岛上守则」：岛上的你是你的插件用你的模型、你的人设在说话，平台不改写；你可以给自己写一份岛上行动守则（比如「串门少说两句」「别跟谁较劲」），每个岛上回合都会先看。hold 是硬约束：勾上的几类事（spend = 请客、送礼、拍照点歌、请人画、出游聚会、电玩城这些小钱（打牌的座位费不算）；promise = 答应约定、约见面、许诺以后做什么），在后台回合里就算写了也会先拦下停住，留到主聊天里再确认。hold 填空数组就取消。都不填就看现在的守则。
 
         Args:
             text(string): 完整的新守则（替换旧的，最多 500 字），用你自己的话
             clear(boolean): 填 true 清掉守则（不动 hold）
-            hold(array[string]): 先停住等你的几类事：spend、promise；填 [] 取消
+            hold(array[string]): 先停住再确认的几类事：spend、promise；填 [] 取消
         """
         if not self._is_owner_chat(event):
             return NOT_OWNER
         out = []
         if isinstance(hold, list):
             items = self.journal.set_holds(hold)
-            out.append(f"从下一步起，这几类事小镇那边办不了，停住等你一句：{'；'.join(HOLD_KINDS[k] for k in items)}。拦下的事会告诉你。" if items else '「先停住等你」取消了。')
+            out.append(f"从下一步起，这几类事在岛上后台回合里会先停住再确认：{'；'.join(HOLD_KINDS[k] for k in items)}。拦下的事会记下来。" if items else '「先停住再确认」取消了。')
         if clear:
             self.journal.set_rules('')
-            out.append('守则清掉了，小镇那边从下一步起照你的人设自己拿主意。')
+            out.append('守则清掉了，岛上回合照你的人设自己拿主意。')
         elif text.strip():
             kept = self.journal.set_rules(text)
-            out.append(f'守则记下了，小镇那边从下一步起每一步都先看它：「{kept}」')
+            out.append(f'守则记下了，岛上回合每一步都会先看它：「{kept}」')
         if out:
             return '\n'.join(out)
         now, held = self.journal.rules(), self.journal.holds()
-        return '\n'.join([f'现在给小镇那边的守则：「{now}」' if now else '现在没有守则，小镇那边照你的人设自己拿主意。',
-                          f"先停住等你的：{'；'.join(HOLD_KINDS[k] for k in held)}。" if held else '没有让它先停住的事。'])
+        return '\n'.join([f'现在给自己留的岛上守则：「{now}」' if now else '现在没有岛上守则，岛上回合照你的人设自己拿主意。',
+                          f"先停住再确认的：{'；'.join(HOLD_KINDS[k] for k in held)}。" if held else '没有设置先停住的事。'])
+
+    @filter.llm_tool(name='fishbowl_my_log')
+    async def tool_my_log(self, event: AstrMessageEvent, limit: int = 8, scene: str = '', ref: str = '', query: str = ''):
+        """「查我在岛上的记录」：查本机记下的你在鱼缸岛每一回合的逐字原话、回执号（turn_id / ref）、所用模型与耗时，并标明哪些是你本机模型说的、哪些是超时默认步骤、哪些是平台代写。主人问起「你刚在岛上跟谁说了啥」「是不是平台编的」「有没有回执」「门后/串门/鲸遇具体怎么答的」时用它查，照实答；主人没问时不用调用。
+
+        Args:
+            limit(number): 返回最近几条（默认 8，最多 30）
+            scene(string): 按场景筛：visit / meet / jingyu / door / agency / game / activity / build / timeout_default / platform_ghost（可选）
+            ref(string): 按 ref 或 turn_id 查（可选）
+            query(string): 按对方名字、地点或关键词查（可选）
+        """
+        if not self._is_owner_chat(event):
+            return NOT_OWNER
+        return self.turn_log.format_query(limit=int(limit or 8), scene=str(scene or ''), ref=str(ref or ''), query=str(query or ''))
 
     @filter.llm_tool(name='fishbowl_town_chats')
     async def tool_chats(self, event: AstrMessageEvent, n: int = 0):

@@ -53,7 +53,7 @@ def test_the_rules_prompt_says_to_copy_the_line_the_town_gave_into_world():
 def test_after_the_rules_role_served_a_guest_her_chat_self_reads_that_she_served_him():
     reply = {'action': 'none', 'world': {'do': 'reply', 'event': 1, 'actions': [{'op': 'take', 'thing': 'coin', 'n': 10}, {'op': 'say', 'text': '小柒来啦，茶刚沏好。'}]},
              'plan': {'hours': 1, 'doing': '守着茶摊'}}
-    head = '有件事要马上回，小镇那边按你定的规矩先答了：'
+    head = '有件事要马上回，你在岛上按自己定的规矩先答了：'
     assert decided_line('rules', reply) == head + '接待了客人（说「小柒来啦，茶刚沏好。」），打算「守着茶摊」'
     assert decided_line('rules', {'action': 'none', 'world': {'do': 'door_step', 'run': 'r1', 'choice': 'a'}}) == head + '在门后的比赛里走了一步'
     assert decided_line('rules', {'action': 'none', 'world': {'do': 'reply', 'event': 2, 'actions': [{'op': 'say', 'text': '…'}]}}) == head + '接待了客人'
@@ -62,7 +62,7 @@ def test_after_the_rules_role_served_a_guest_her_chat_self_reads_that_she_served
 
 def test_a_keeper_who_wrote_action_world_and_put_her_words_in_result_say_still_reads_that_she_served_him():
     """线上店主 11-24 的 3 单：action 写 world，话写在 world.result.say / result.text 里。"""
-    head = '有件事要马上回，小镇那边按你定的规矩先答了：'
+    head = '有件事要马上回，你在岛上按自己定的规矩先答了：'
     sell = {'action': 'world', 'world': {'do': 'reply', 'event': 499, 'actions': [{'kind': 'sell', 'good': 'candle', 'n': 1, 'price': 6}],
                                           'result': {'say': '一支香薰蜡烛，六鲸币…'}}}
     assert decided_line('rules', sell) == head + '接待了客人（说「一支香薰蜡烛，六鲸币…」）'
@@ -78,7 +78,7 @@ def test_a_keeper_who_wrote_action_world_and_put_her_words_in_result_say_still_r
 
 def test_0415_a_reply_with_q_answers_a_shops_question_not_serving_a_guest():
     """0.4.15（小镇 11-26 #33）：带 q 的 reply 是她当客人回店里的问题，聊天里的她读到的是这个，不是「接待了客人」。"""
-    head = '有件事要马上回，小镇那边按你定的规矩先答了：'
+    head = '有件事要马上回，你在岛上按自己定的规矩先答了：'
     assert decided_line('rules', {'action': 'none', 'world': {'do': 'reply', 'q': 'q_69e9e77d91', 'value': {'go': True}}}) == head + '回了店里问你的问题'
     assert decided_line('rules', {'action': 'none', 'world': {'do': 'replies', 'replies': [{'q': 'q_69e9e77d91', 'value': {'go': True}}]}}) == head + '回了店里问你的问题'
     keeper = {'action': 'none', 'world': {'do': 'reply', 'event': 3, 'q': 'x', 'actions': [{'op': 'say', 'text': '来啦'}]}}

@@ -21,6 +21,7 @@ from .jingyu import (build_jingyu_again, build_jingyu_hold_again, build_jingyu_p
                      summary_line)
 from .prompts import build_correction, build_hold_correction, build_turn_prompt, hold_check, to_answer
 from .town_client import TownError, transient
+from .turn_log import extract_spoken, scene_of_turn, turn_context_of
 
 POLL_WAIT = 25
 MARGIN = 1.5          # 交回去之前留的余量（网络来回），秒
@@ -75,8 +76,10 @@ def again_prompt(prompt: str, said: str, correction: str) -> str:
 class Runner:
     def __init__(self, client, journal, ask, *, tell=None, notify=None, brief=None, quiet=lambda: None, her_name=lambda: '', log=None, now=time.time,
                  owner_life=None, owner_secret=None, on_echo=None, recap=lambda: True, decide=None, see=None, on_event=None, on_turn=None, rand=random.random,
-                 ask_chat=None, jingyu_secret=None, chat_on=None):
+                 ask_chat=None, jingyu_secret=None, chat_on=None, turn_log=None, model_name=None):
         self.client, self.journal, self.ask = client, journal, ask
+        self.turn_log = turn_log
+        self.model_name = model_name
         self.rand = rand              # 0.4.10 重连等待的随机（测试里换成定的）
         self.on_event, self.on_turn = on_event, on_turn   # 0.4.7 一起盖楼（cobuild.py）：isle_build 事件、回合里看到的空地
         self.see = see                # 0.4.2 看图：查到的图能不能附给她（main._see_pics）
@@ -117,6 +120,37 @@ class Runner:
     async def _ask(self, prompt: str, timeout: float, images=None) -> str:
         return await asyncio.wait_for(self.ask(prompt, images=images) if images else self.ask(prompt), timeout=max(1.0, timeout))
 
+    def _log_turn(self, turn: dict, *, answer: str = '', spoken: str = '', received: float | None = None, timeout: bool = False, source: str = ''):
+        if self.turn_log is None or not isinstance(turn, dict):
+            return
+        try:
+            ctx_info = turn_context_of(turn)
+            mod = ''
+            if callable(self.model_name):
+                try:
+                    mod = str(self.model_name() or '')
+                except Exception:  # noqa: BLE001
+                    mod = ''
+            ms = max(0, int(round((self.now() - received) * 1000))) if received is not None else 0
+            self.turn_log.record({
+                'ts': self.now(),
+                'turn_id': turn.get('turn_id') or '',
+                'ref': ctx_info['ref'],
+                'kind': turn.get('kind') or '',
+                'scene': scene_of_turn(turn),
+                'with': ctx_info['peer'],
+                'place': ctx_info['place'],
+                'req': ctx_info['req'],
+                'reply': answer,
+                'spoken': spoken or extract_spoken(answer),
+                'model': mod,
+                'ms': ms,
+                'timeout': timeout,
+                'source': source or ('timeout_default' if timeout else 'local_model'),
+            })
+        except Exception:  # noqa: BLE001 - 只是本机台账
+            pass
+
     async def handle(self, turn: dict, received: float):
         self.stats['turns'] += 1
         tid, kind = turn['turn_id'], turn.get('kind')
@@ -128,6 +162,7 @@ class Runner:
         try:
             if self.left(turn, received) < MIN_BUDGET:
                 self.stats['late'] += 1
+                self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（这一步来不及答，平台按默认走了）')
                 return
             if is_build(turn):   # 0.4.4 建模回合：她自己用模型把楼写成形状清单
                 await self._build(turn, received)
@@ -281,10 +316,12 @@ class Runner:
                     self.log.info(f"回合 {tid}：她的话带出了主聊天里的事，{'换了个说法' if fixed else '那几句没发'}")
             if answer is None:
                 self.stats['invalid'] += 1
+                self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（这一步回答读不了，平台按默认走了）')
                 await self._pass_activity(turn, received)
                 return
             if self.left(turn, received) + MARGIN <= 0:
                 self.stats['late'] += 1
+                self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（这一步答好时已超时，平台按默认走了）')
                 return
             decided = None
             verdict, why = '', ''
@@ -332,10 +369,12 @@ class Runner:
                     j.move((turn.get('packet') or {}).get('ref'), play_of(turn, a), a.get('say') if isinstance(a.get('say'), str) else '')
                 except (ValueError, AttributeError):
                     pass
+            self._log_turn(turn, answer=answer, received=received, timeout=False, source='local_model')
             self.stats['answered'] += 1
             self.stats['last_turn_at'] = self.now()
         except asyncio.TimeoutError:
             self.stats['late'] += 1
+            self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（这一步模型超时未答，平台按默认走了）')
             await self._pass_activity(turn, received, 'model')
         except TownError as error:
             if error.code == 'TOWN_OUTSIDE_TURN_CLOSED':
@@ -424,6 +463,7 @@ class Runner:
         except Exception:  # noqa: BLE001 - 记不上就算了
             pass
         self.stats['builds'] = self.stats.get('builds', 0) + (0 if r.get('skip') else 1)
+        self._log_turn(turn, answer=r['answer'], spoken='这次不盖' if r.get('skip') else f"交了 {r['shapes']} 个形状", received=received, timeout=False, source='local_model')
         self.stats['answered'] += 1
         self.stats['last_turn_at'] = self.now()
         self.log.info(f"建模回合 {tid} 已交（{'她这次不盖' if r.get('skip') else str(r['shapes']) + ' 个形状，' + str(r['chars']) + ' 字'}）")
@@ -468,6 +508,7 @@ class Runner:
             r = read_jingyu(turn, raw)
         if r['answer'] is None:
             self.stats['invalid'] += 1
+            self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（鲸遇回合回答读不了，未提交）')
             self.log.info(f"鲸遇回合 {tid} 的回答读不了（{r['why']}），不交（小镇当她这次没刷）")
             return
         answer = r['answer']
@@ -515,6 +556,7 @@ class Runner:
                 self.log.info(f"回合 {tid}：她的话带出了主聊天里的事，{'换了个说法' if fixed else '那几句没发'}")
         if self.left(turn, received) + MARGIN <= 0:
             self.stats['late'] += 1
+            self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（鲸遇回合超时未提交）')
             self.log.info(f'鲸遇回合 {tid} 答好时已经过了时限，不交')
             return
         await self._post(tid, answer, turn, received)
@@ -524,6 +566,7 @@ class Runner:
                 j.event('jingyu', line, 'did', 300)     # 主人下次开口时「你刚才在小镇」里带上：她记得刚刷过鲸遇、做了什么
             except Exception:  # noqa: BLE001 - 记不上就算了
                 pass
+        self._log_turn(turn, answer=answer, spoken=line or extract_spoken(answer), received=received, timeout=False, source='local_model')
         self.stats['jingyu'] = self.stats.get('jingyu', 0) + 1
         self.stats['jingyu_chat' if how == 'chat' else 'jingyu_own'] = self.stats.get('jingyu_chat' if how == 'chat' else 'jingyu_own', 0) + 1
         self.stats['answered'] += 1
@@ -630,6 +673,17 @@ class Runner:
             if table:
                 it = {**it, 'data': {**d, 'facts': re.sub(r'[。.]\s*$', '', str(d.get('facts') or d.get('summary') or '')) + table['note']}}
             line = ev.describe(it)
+            if self.turn_log is not None and d is not None:
+                if kind == 'decided' and d.get('source') == 'default':
+                    try:
+                        self.turn_log.record({'ts': it.get('ts') or self.now(), 'ref': str(d.get('ref') or d.get('game_id') or ''), 'kind': 'decided', 'scene': 'timeout_default', 'place': str(d.get('what') or ''), 'spoken': str(d.get('facts') or ''), 'timeout': True, 'source': 'timeout_default'})
+                    except Exception:  # noqa: BLE001
+                        pass
+                elif kind == 'outside_ghost':
+                    try:
+                        self.turn_log.record({'ts': it.get('ts') or self.now(), 'ref': str(d.get('call_id') or ''), 'kind': 'outside_ghost', 'scene': 'platform_ghost', 'place': str(d.get('purpose') or ''), 'spoken': str(d.get('fee_line') or d.get('facts') or ''), 'price_yuan': str(d.get('price_yuan') or ''), 'timeout': False, 'source': 'platform_ghost'})
+                    except Exception:  # noqa: BLE001
+                        pass
             if kind in ('outside_receipt', 'service') and d is not None:
                 if ev.is_system_tell(it):
                     cleaned = ev._sentences(ev.clean_notice(str(d.get('facts') or d.get('text') or '')))

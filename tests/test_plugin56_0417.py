@@ -146,7 +146,7 @@ def test_the_note_says_when_where_she_is_was_true():
     note = N.TownNote(fetch_bonds=fetch_bonds, fetch_now=fetch_now, journal=J(), now=lambda: t[0], recap=lambda: False)
     text = run(note.for_turn('k'))
     assert '- 你现在（截至 13:01）：在镇上的小店门口' in text, 'the town\'s time, not the plugin\'s'
-    assert '- 今天代写 1 次，一共 ¥0.02：' in text
+    assert '- 今天平台代写 1 次，一共收费 ¥0.02（按实际成本 × 1.5，最少 ¥0.01）' in text
 
     async def plain():
         return '在码头'
@@ -156,11 +156,11 @@ def test_the_note_says_when_where_she_is_was_true():
 
 def test_todays_ghost_only_when_charged_and_events_say_whose_and_why():
     g = {'n': 2, 'yuan': '0.03', 'not_charged': 1, 'line': '今天小镇替她代写了 2 次，一共 ¥0.03；另有 1 次没扣到钱。'}
-    assert N.ghost_line(g) == '- 今天代写 2 次，一共 ¥0.03：插件没来得及答的那几句，是小镇替你写的（按真实成本 × 1.5 收，最少 ¥0.01）'
+    assert N.ghost_line(g) == '- 今天平台代写 2 次，一共收费 ¥0.03（按实际成本 × 1.5，最少 ¥0.01）'
     for none in (None, {}, {'n': 0, 'yuan': '0.00', 'not_charged': 2}):
         assert N.ghost_line(none) == ''
     block = N.render_block({}, ghost=g)
-    assert '\n- 今天代写 2 次，一共 ¥0.03：' in block and ('不提钱（主人问起花销除外）' in block or '不提钱（他问起花销除外）' in block) and '充值' not in block
+    assert '\n- 今天平台代写 2 次，一共收费 ¥0.03' in block and ('不提钱（主人问起花销除外）' in block or '不提钱（他问起花销除外）' in block) and '充值' not in block
     assert N.render_block({}, ghost={'n': 0}) == ''
     fee = '代写：小镇替她写了她在码头说的一句话（她的程序没接这一回合，或者没按时回），收了 ¥0.02（按这次的实际成本 × 1.5 算，最少 ¥0.01）。'
     assert '代写：小镇替她写了她在码头说的一句话' in E.describe({'kind': 'outside_ghost', 'data': {'fee_line': fee, 'price_yuan': '0.02'}})

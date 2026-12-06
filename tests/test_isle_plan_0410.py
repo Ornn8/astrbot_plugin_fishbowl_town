@@ -176,47 +176,47 @@ def golden_posted(tmp) -> dict:
     return out
 
 
-GOLDEN_PROMPTS = {  # 0.4.9（3d5561c）：golden_prompts()；0.4.13 rules 的 14 个重算过（急事那句加了客人上门、门后的比赛，照小镇给的那句写进 world）；0.4.13 老镇停用又重算 18 个（plain 和 plain_old_actions：去掉「老镇这周还能去」那句，小镇没列动作就只有 none）；守则里花钱那句去掉钓鱼游泳、电玩城、手作材料，120 个全部重算（差别只有那一句）；第三版电玩城照开，那句又加上「电玩城」，120 个再算一遍（差别只有那一句）；execute 那句「还没走到」换成「远的店照样写，小镇会带你走过去，到了照办」（坐车 auto-transit），execute 的 14 个重算；0.4.14 execute 那句加「wish 写 blocked / done」、pull 带打算加「办不成不换事」那一行，execute、pull 的 28 个重算（没打算的回合一字不动）；0.4.15 rules 那句加「店里问你的问题」（#33），rules 的 14 个重算（换回原句 120 个和以前一字不差）
-    'plain/-/open': '89b06988e8bc8323', 'plain/execute/open': '91b5bf60e31e0a34', 'plain/rules/open': '393fdec414cdf1db',
-    'plain/wake/open': '456c3980e0992ee5', 'plain/pull/open': '790e8dfc2fdf7ec9', 'plain/fallback/open': 'f7767a8c6efbf84e',
-    'plain_old_actions/-/open': 'f7d76d71d2f70c93', 'plain_old_actions/execute/open': '8d738e8167dd06e5', 'plain_old_actions/rules/open': 'fa6d59eb1d98c18a',
-    'plain_old_actions/wake/open': '07066e079987a9f4', 'plain_old_actions/pull/open': '20adb30eb096e961', 'plain_old_actions/fallback/open': 'bd5b2ae852d33601',
-    'plain_isle_actions/-/open': '89b06988e8bc8323', 'plain_isle_actions/execute/open': '91b5bf60e31e0a34', 'plain_isle_actions/rules/open': '393fdec414cdf1db',
-    'plain_isle_actions/wake/open': '456c3980e0992ee5', 'plain_isle_actions/pull/open': '790e8dfc2fdf7ec9', 'plain_isle_actions/fallback/open': 'f7767a8c6efbf84e',
-    'isle_no_ask/-/open': 'a590b2b96d44f2af', 'isle_no_ask/execute/open': '2bfae24fa982a1a1', 'isle_no_ask/rules/open': '2ed6c5c2c7e898f0',
-    'isle_no_ask/wake/open': 'cadda05323526845', 'isle_no_ask/pull/open': '043b71b043eeb32c', 'isle_no_ask/fallback/open': '90bfa955b06119b8',
-    'isle_business/-/open': 'a590b2b96d44f2af', 'isle_business/execute/open': '2bfae24fa982a1a1', 'isle_business/rules/open': '2ed6c5c2c7e898f0',
-    'isle_business/wake/open': 'cadda05323526845', 'isle_business/pull/open': '043b71b043eeb32c', 'isle_business/fallback/open': '90bfa955b06119b8',
-    'isle_ask_not_dict/-/open': 'a590b2b96d44f2af', 'isle_ask_not_dict/execute/open': '2bfae24fa982a1a1', 'isle_ask_not_dict/rules/open': '2ed6c5c2c7e898f0',
-    'isle_ask_not_dict/wake/open': 'cadda05323526845', 'isle_ask_not_dict/pull/open': '043b71b043eeb32c', 'isle_ask_not_dict/fallback/open': '90bfa955b06119b8',
-    'isle_ask_other/-/open': 'a590b2b96d44f2af', 'isle_ask_other/execute/open': '2bfae24fa982a1a1', 'isle_ask_other/rules/open': '2ed6c5c2c7e898f0',
-    'isle_ask_other/wake/open': 'cadda05323526845', 'isle_ask_other/pull/open': '043b71b043eeb32c', 'isle_ask_other/fallback/open': '90bfa955b06119b8',
-    'visit/-/open': '9c54cf7eb0b79917', 'visit/execute/open': '9c54cf7eb0b79917', 'visit/rules/open': '9c54cf7eb0b79917',
-    'visit/wake/open': '9c54cf7eb0b79917', 'visit/pull/open': '9c54cf7eb0b79917', 'visit/fallback/open': '9c54cf7eb0b79917',
-    'game/-/open': 'd96042433664e1b1', 'game/execute/open': 'd96042433664e1b1', 'game/rules/open': 'd96042433664e1b1',
-    'game/wake/open': 'd96042433664e1b1', 'game/pull/open': 'd96042433664e1b1', 'game/fallback/open': 'd96042433664e1b1',
-    'activity/-/open': '5f4d4ad490b47354', 'activity/execute/open': '5f4d4ad490b47354', 'activity/rules/open': '5f4d4ad490b47354',
-    'activity/wake/open': '5f4d4ad490b47354', 'activity/pull/open': '5f4d4ad490b47354', 'activity/fallback/open': '5f4d4ad490b47354',
-    'plain/-/closed': '89b06988e8bc8323', 'plain/execute/closed': '91b5bf60e31e0a34', 'plain/rules/closed': '393fdec414cdf1db',
-    'plain/wake/closed': '456c3980e0992ee5', 'plain/pull/closed': '790e8dfc2fdf7ec9', 'plain/fallback/closed': 'f7767a8c6efbf84e',
-    'plain_old_actions/-/closed': 'f7d76d71d2f70c93', 'plain_old_actions/execute/closed': 'adc1be4ed5cb5ad5', 'plain_old_actions/rules/closed': 'fa6d59eb1d98c18a',
-    'plain_old_actions/wake/closed': '07066e079987a9f4', 'plain_old_actions/pull/closed': '20adb30eb096e961', 'plain_old_actions/fallback/closed': 'bd5b2ae852d33601',
-    'plain_isle_actions/-/closed': '89b06988e8bc8323', 'plain_isle_actions/execute/closed': '91b5bf60e31e0a34', 'plain_isle_actions/rules/closed': '393fdec414cdf1db',
-    'plain_isle_actions/wake/closed': '456c3980e0992ee5', 'plain_isle_actions/pull/closed': '790e8dfc2fdf7ec9', 'plain_isle_actions/fallback/closed': 'f7767a8c6efbf84e',
-    'isle_no_ask/-/closed': 'a590b2b96d44f2af', 'isle_no_ask/execute/closed': '2bfae24fa982a1a1', 'isle_no_ask/rules/closed': '2ed6c5c2c7e898f0',
-    'isle_no_ask/wake/closed': 'cadda05323526845', 'isle_no_ask/pull/closed': '043b71b043eeb32c', 'isle_no_ask/fallback/closed': '90bfa955b06119b8',
-    'isle_business/-/closed': 'a590b2b96d44f2af', 'isle_business/execute/closed': '2bfae24fa982a1a1', 'isle_business/rules/closed': '2ed6c5c2c7e898f0',
-    'isle_business/wake/closed': 'cadda05323526845', 'isle_business/pull/closed': '043b71b043eeb32c', 'isle_business/fallback/closed': '90bfa955b06119b8',
-    'isle_ask_not_dict/-/closed': 'a590b2b96d44f2af', 'isle_ask_not_dict/execute/closed': '2bfae24fa982a1a1', 'isle_ask_not_dict/rules/closed': '2ed6c5c2c7e898f0',
-    'isle_ask_not_dict/wake/closed': 'cadda05323526845', 'isle_ask_not_dict/pull/closed': '043b71b043eeb32c', 'isle_ask_not_dict/fallback/closed': '90bfa955b06119b8',
-    'isle_ask_other/-/closed': 'a590b2b96d44f2af', 'isle_ask_other/execute/closed': '2bfae24fa982a1a1', 'isle_ask_other/rules/closed': '2ed6c5c2c7e898f0',
-    'isle_ask_other/wake/closed': 'cadda05323526845', 'isle_ask_other/pull/closed': '043b71b043eeb32c', 'isle_ask_other/fallback/closed': '90bfa955b06119b8',
-    'visit/-/closed': '9c54cf7eb0b79917', 'visit/execute/closed': '9c54cf7eb0b79917', 'visit/rules/closed': '9c54cf7eb0b79917',
-    'visit/wake/closed': '9c54cf7eb0b79917', 'visit/pull/closed': '9c54cf7eb0b79917', 'visit/fallback/closed': '9c54cf7eb0b79917',
-    'game/-/closed': 'd96042433664e1b1', 'game/execute/closed': 'd96042433664e1b1', 'game/rules/closed': 'd96042433664e1b1',
-    'game/wake/closed': 'd96042433664e1b1', 'game/pull/closed': 'd96042433664e1b1', 'game/fallback/closed': 'd96042433664e1b1',
-    'activity/-/closed': '5f4d4ad490b47354', 'activity/execute/closed': '5f4d4ad490b47354', 'activity/rules/closed': '5f4d4ad490b47354',
-    'activity/wake/closed': '5f4d4ad490b47354', 'activity/pull/closed': '5f4d4ad490b47354', 'activity/fallback/closed': '5f4d4ad490b47354',
+GOLDEN_PROMPTS = {  # 0.4.9（3d5561c）：golden_prompts()；0.4.13-0.4.15 历次重算；0.4.24 去掉「分身/替你/聊天里的你」割裂措辞（rules_block / ROLE_HEAD / WISH_TRY）重算 120 个
+    'plain/-/open': 'c5ea72c70cb434a9', 'plain/execute/open': '51aff7d506477152', 'plain/rules/open': '7c992e7ecbc57aa2',
+    'plain/wake/open': 'cfd365bfd49aa5c8', 'plain/pull/open': 'c86eb5f0345cc0d1', 'plain/fallback/open': 'de66ba3fbc8a4976',
+    'plain_old_actions/-/open': '0e850bbb240ba6dd', 'plain_old_actions/execute/open': 'd4069d04e8a81901', 'plain_old_actions/rules/open': '92c6181d1a5812e5',
+    'plain_old_actions/wake/open': '974825df6bc61746', 'plain_old_actions/pull/open': '3f5b67100a2f54f0', 'plain_old_actions/fallback/open': '5172190825880a43',
+    'plain_isle_actions/-/open': 'c5ea72c70cb434a9', 'plain_isle_actions/execute/open': '51aff7d506477152', 'plain_isle_actions/rules/open': '7c992e7ecbc57aa2',
+    'plain_isle_actions/wake/open': 'cfd365bfd49aa5c8', 'plain_isle_actions/pull/open': 'c86eb5f0345cc0d1', 'plain_isle_actions/fallback/open': 'de66ba3fbc8a4976',
+    'isle_no_ask/-/open': '81031a303da9097c', 'isle_no_ask/execute/open': '53edb888ff79a46e', 'isle_no_ask/rules/open': '8e5bf532ce75370d',
+    'isle_no_ask/wake/open': '6dc523197cb8e8d0', 'isle_no_ask/pull/open': '743c8d93d8663f25', 'isle_no_ask/fallback/open': '77303e4639ccf6b5',
+    'isle_business/-/open': '81031a303da9097c', 'isle_business/execute/open': '53edb888ff79a46e', 'isle_business/rules/open': '8e5bf532ce75370d',
+    'isle_business/wake/open': '6dc523197cb8e8d0', 'isle_business/pull/open': '743c8d93d8663f25', 'isle_business/fallback/open': '77303e4639ccf6b5',
+    'isle_ask_not_dict/-/open': '81031a303da9097c', 'isle_ask_not_dict/execute/open': '53edb888ff79a46e', 'isle_ask_not_dict/rules/open': '8e5bf532ce75370d',
+    'isle_ask_not_dict/wake/open': '6dc523197cb8e8d0', 'isle_ask_not_dict/pull/open': '743c8d93d8663f25', 'isle_ask_not_dict/fallback/open': '77303e4639ccf6b5',
+    'isle_ask_other/-/open': '81031a303da9097c', 'isle_ask_other/execute/open': '53edb888ff79a46e', 'isle_ask_other/rules/open': '8e5bf532ce75370d',
+    'isle_ask_other/wake/open': '6dc523197cb8e8d0', 'isle_ask_other/pull/open': '743c8d93d8663f25', 'isle_ask_other/fallback/open': '77303e4639ccf6b5',
+    'visit/-/open': 'd382f39fae245e35', 'visit/execute/open': 'd382f39fae245e35', 'visit/rules/open': 'd382f39fae245e35',
+    'visit/wake/open': 'd382f39fae245e35', 'visit/pull/open': 'd382f39fae245e35', 'visit/fallback/open': 'd382f39fae245e35',
+    'game/-/open': 'd36a28b6fe8a369c', 'game/execute/open': 'd36a28b6fe8a369c', 'game/rules/open': 'd36a28b6fe8a369c',
+    'game/wake/open': 'd36a28b6fe8a369c', 'game/pull/open': 'd36a28b6fe8a369c', 'game/fallback/open': 'd36a28b6fe8a369c',
+    'activity/-/open': '6a91fbbb7331b00f', 'activity/execute/open': '6a91fbbb7331b00f', 'activity/rules/open': '6a91fbbb7331b00f',
+    'activity/wake/open': '6a91fbbb7331b00f', 'activity/pull/open': '6a91fbbb7331b00f', 'activity/fallback/open': '6a91fbbb7331b00f',
+    'plain/-/closed': 'c5ea72c70cb434a9', 'plain/execute/closed': '51aff7d506477152', 'plain/rules/closed': '7c992e7ecbc57aa2',
+    'plain/wake/closed': 'cfd365bfd49aa5c8', 'plain/pull/closed': 'c86eb5f0345cc0d1', 'plain/fallback/closed': 'de66ba3fbc8a4976',
+    'plain_old_actions/-/closed': '0e850bbb240ba6dd', 'plain_old_actions/execute/closed': 'd3a1345e06762d1d', 'plain_old_actions/rules/closed': '92c6181d1a5812e5',
+    'plain_old_actions/wake/closed': '974825df6bc61746', 'plain_old_actions/pull/closed': '3f5b67100a2f54f0', 'plain_old_actions/fallback/closed': '5172190825880a43',
+    'plain_isle_actions/-/closed': 'c5ea72c70cb434a9', 'plain_isle_actions/execute/closed': '51aff7d506477152', 'plain_isle_actions/rules/closed': '7c992e7ecbc57aa2',
+    'plain_isle_actions/wake/closed': 'cfd365bfd49aa5c8', 'plain_isle_actions/pull/closed': 'c86eb5f0345cc0d1', 'plain_isle_actions/fallback/closed': 'de66ba3fbc8a4976',
+    'isle_no_ask/-/closed': '81031a303da9097c', 'isle_no_ask/execute/closed': '53edb888ff79a46e', 'isle_no_ask/rules/closed': '8e5bf532ce75370d',
+    'isle_no_ask/wake/closed': '6dc523197cb8e8d0', 'isle_no_ask/pull/closed': '743c8d93d8663f25', 'isle_no_ask/fallback/closed': '77303e4639ccf6b5',
+    'isle_business/-/closed': '81031a303da9097c', 'isle_business/execute/closed': '53edb888ff79a46e', 'isle_business/rules/closed': '8e5bf532ce75370d',
+    'isle_business/wake/closed': '6dc523197cb8e8d0', 'isle_business/pull/closed': '743c8d93d8663f25', 'isle_business/fallback/closed': '77303e4639ccf6b5',
+    'isle_ask_not_dict/-/closed': '81031a303da9097c', 'isle_ask_not_dict/execute/closed': '53edb888ff79a46e', 'isle_ask_not_dict/rules/closed': '8e5bf532ce75370d',
+    'isle_ask_not_dict/wake/closed': '6dc523197cb8e8d0', 'isle_ask_not_dict/pull/closed': '743c8d93d8663f25', 'isle_ask_not_dict/fallback/closed': '77303e4639ccf6b5',
+    'isle_ask_other/-/closed': '81031a303da9097c', 'isle_ask_other/execute/closed': '53edb888ff79a46e', 'isle_ask_other/rules/closed': '8e5bf532ce75370d',
+    'isle_ask_other/wake/closed': '6dc523197cb8e8d0', 'isle_ask_other/pull/closed': '743c8d93d8663f25', 'isle_ask_other/fallback/closed': '77303e4639ccf6b5',
+    'visit/-/closed': 'd382f39fae245e35', 'visit/execute/closed': 'd382f39fae245e35', 'visit/rules/closed': 'd382f39fae245e35',
+    'visit/wake/closed': 'd382f39fae245e35', 'visit/pull/closed': 'd382f39fae245e35', 'visit/fallback/closed': 'd382f39fae245e35',
+    'game/-/closed': 'd36a28b6fe8a369c', 'game/execute/closed': 'd36a28b6fe8a369c', 'game/rules/closed': 'd36a28b6fe8a369c',
+    'game/wake/closed': 'd36a28b6fe8a369c', 'game/pull/closed': 'd36a28b6fe8a369c', 'game/fallback/closed': 'd36a28b6fe8a369c',
+    'activity/-/closed': '6a91fbbb7331b00f', 'activity/execute/closed': '6a91fbbb7331b00f', 'activity/rules/closed': '6a91fbbb7331b00f',
+    'activity/wake/closed': '6a91fbbb7331b00f', 'activity/pull/closed': '6a91fbbb7331b00f', 'activity/fallback/closed': '6a91fbbb7331b00f',
 }
 GOLDEN_POSTED = {  # 0.4.9（3d5561c）：golden_posted()
     'plain/hours/-':
@@ -349,7 +349,7 @@ def test_runner_plan_turn_posts_her_answer_unchanged_and_logs_the_stops(tmp_path
     e = j.s['journal'][0]
     assert e['kind'] == 'decision' and e['stops_n'] == 3
     assert J.describe_decision(e, J.TOWN_DECIDED).startswith('你在小镇定了：定了接下来的计划，岛上 3 站（镜湖逛逛、麦香面包房买可颂、家睡觉）')
-    assert '小镇那边替她定了：定了接下来的计划，岛上 3 站' in j.history(1)[0]
+    assert '在小镇定了：定了接下来的计划，岛上 3 站' in j.history(1)[0]
 
 
 def test_runner_plan_turn_without_stops_and_wake_turns(tmp_path):
@@ -383,9 +383,9 @@ def test_every_other_turn_is_posted_as_049(tmp_path):
 
 def test_decided_line_tells_her_the_stops():
     a = {'action': 'none', 'note': '先去镜湖', 'plan': {'doing': '逛逛再回家', 'stops': STOPS}}
-    assert CD.decided_line('wake', a) == '你自己定的时间到了，小镇那边照你的打算定了：定了接下来的计划，打算「逛逛再回家」，岛上 3 站：镜湖逛逛、麦香面包房买可颂、家睡觉（先去镜湖）'
-    assert CD.decided_line('rules', {'action': 'none', 'wake': {'choice': 'plan', 'plan': {'stops': [STOPS[2]]}}}) == '有件事要马上回，小镇那边按你定的规矩先答了：定了接下来的计划，岛上 1 站：家睡觉'
-    assert CD.decided_line('fallback', {'action': 'pier', 'note': '想去晒太阳'}) == '你在聊天里两次没顾上回，这次小镇那边先替你定了：去码头（想去晒太阳）'
+    assert CD.decided_line('wake', a) == '你自己定的时间到了，你在岛上照打算定了：定了接下来的计划，打算「逛逛再回家」，岛上 3 站：镜湖逛逛、麦香面包房买可颂、家睡觉（先去镜湖）'
+    assert CD.decided_line('rules', {'action': 'none', 'wake': {'choice': 'plan', 'plan': {'stops': [STOPS[2]]}}}) == '有件事要马上回，你在岛上按自己定的规矩先答了：定了接下来的计划，岛上 1 站：家睡觉'
+    assert CD.decided_line('fallback', {'action': 'pier', 'note': '想去晒太阳'}) == '前两次没顾上细想，这次你在岛上先定了：去码头（想去晒太阳）'
 
 
 # --- 4. 路上碰到聊的几句：进「小镇经过」（路上碰到），不当串门，不进简报 --------------------------------------------------------------------

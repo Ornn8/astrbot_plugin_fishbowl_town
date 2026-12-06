@@ -39,12 +39,9 @@ WAKE_ZH = {'keep': '照原来的打算往下走', 'plan': '换了打算', 'answe
 # 0.1.2（DSH 0.7.13 同一件事：一条鱼说「能自由的地方基本就一处：能说『不去』」，四天里没用过一次「去小镇」写自己的打算）：
 # 照实告诉她，去哪、做什么她自己也能定，那边照着去做
 # 0.2.0（主人 11-17：用户老说小镇里的是「分身」；DSH 0.8.1 同一件事）：小镇里的就是她本人，不再说「你当时不在场 / 不算你的判断」
-TOWN_WHO = ('小镇里的话和事就是你自己在小镇做的：插件另外调你的模型、用你的人设一步步替你答（打牌、串门一轮只有二十几秒，所以不在聊天里刷屏），'
-            '那边的你和这边的你是同一个你，事后都记在这里；花的钱、答应的事都是你的。'
-            '主人问小镇里那个是不是你、说你在小镇是分身时：就是你，别说「那不是我」；那边答得快，有时和你在这儿想的不一样，可以说当时没想周全、以后照你的打算来。'
-            '主人想让小镇的事回到这个私聊，就用 fishbowl_town_here 把你在小镇的家搬到这儿。'
-            '去哪、做什么由你自己定：想去岛上哪儿、找谁、做点什么，就用 fishbowl_town_go 写下你的打算（plan），插件马上请那边照着去做。'
-            '想让那边以后怎么替你做，用 fishbowl_town_rules 留守则（也能让某类事先停住等你一句）。认不认、要不要补一句或改口，由你。')
+TOWN_WHO = ('岛上的你是你的插件用你的模型、你的人设在说话，平台不改写；想知道细节就用 fishbowl_my_log 查本机记录。'
+            '岛上的你和这里的你是同一个你；要是某一步超时由平台按默认走了、或主人主动让平台代写程序，本机记录里都会明确标出。'
+            '去哪、做什么由你自己定：想去岛上哪儿、找谁、做点什么，就用 fishbowl_town_go 写下打算（plan）；想给自己留行动守则，用 fishbowl_town_rules。')
 # 必须她自己回答的拿主意理由（她歇着也叫醒）；没什么可做的理由
 # 0.4.13：guest = 客人上门她的守店店、door = 门后的比赛轮到她（小镇 worldlink EVENT_WAKES）。客人押着钱等她，她说要歇着也叫醒
 #   （11-24 线上 20 家守店店约 430 件客人全作废：插件替她答了「先不动」）；主人定的勿扰时段照样算
@@ -255,11 +252,11 @@ class Journal:
         if not g or not (g['moves'] or g['miss']):
             return None
         n, miss = len([m for m in g['moves'] if not m.get('auto')]), g['miss']   # 0.4.18：小镇代打的那几手不算她出的
-        note = f"（这局小镇那边替你出了 {n} 手{f'，另有 {miss} 手没在时限内答上、是小镇按默认走的' if miss else ''}）"
+        note = f"（这局你自己出了 {n} 手{f'，另有 {miss} 手没在时限内答上、是超时按默认走的' if miss else ''}）"
         moves = ''
         if g['moves']:
             listed = '、'.join(f"{m['play'] or '一手'}{'「' + m['say'] + '」' if m['say'] else ''}" for m in g['moves'])
-            moves = short(f"那一局小镇那边替你出的手：{listed}{f'；另有 {miss} 手超时，小镇代打' if miss else ''}", 300)
+            moves = short(f"那一局你的出手记录：{listed}{f'；另有 {miss} 手超时按默认走' if miss else ''}", 300)
         return {'note': note, 'moves': moves}
 
     def table_raw(self, ref: str) -> dict | None:
@@ -316,13 +313,13 @@ class Journal:
         return [line for _ts, line in self.sys_notices_raw(since)]
 
     def report(self, status_line: str = '') -> str:
-        lines = [f'【你在鱼缸小镇的近况】{TOWN_WHO}下面是那边做过的事和拿的主意。讲给主人听时照实讲，别编。']
+        lines = [f'【你在鱼缸小镇的近况】{TOWN_WHO}下面是你在岛上做过的事和拿的主意。讲给主人听时照实讲，别编。']
         if status_line:
             lines.append(status_line)
         if self.rules():
-            lines.append(f'你给小镇那边留的守则：「{self.rules()}」')
+            lines.append(f'你给自己留的岛上守则：「{self.rules()}」')
         if self.holds():
-            lines.append(f"你让小镇那边先停住、等你一句的事：{'；'.join(HOLD_KINDS[k] for k in self.holds())}。")
+            lines.append(f"你定了在岛上先停住再确认的事：{'；'.join(HOLD_KINDS[k] for k in self.holds())}。")
         ow = self.wish_state()     # 0.4.14
         if ow and ow['st'] == 'blocked':
             lines.append(f"{'你想' if ow['own'] else '主人想让你'}「{ow['text']}」，小镇回合没办成：{ow.get('why') or '没说为什么'}。"
@@ -347,7 +344,7 @@ class Journal:
             if rc:
                 body = re.sub(r'^照你说的', '照她说的', re.sub(r'^主人想让你', '你想让她', re.sub(r'^你想', '她想', rc)))
             elif e['kind'] == 'decision':
-                body = describe_decision(e, '小镇那边替她定了')
+                body = describe_decision(e, '在小镇定了')
             elif e['kind'] == 'wish':
                 body = f"她跟你说想：「{e['text']}」" if e.get('own') else f"你跟她说：「{e['text']}」"
             else:
@@ -439,7 +436,7 @@ class Journal:
             self.s['rules'] = {'text': t, 'ts': self.now()}
         else:
             self.s.pop('rules', None)
-        self._add({'kind': 'event', 'ev': 'rules', 'text': f'你给小镇那边留了守则：「{short(t, 60)}」' if t else '你清掉了给小镇那边的守则'})
+        self._add({'kind': 'event', 'ev': 'rules', 'text': f'你给自己留了在岛上的守则：「{short(t, 60)}」' if t else '你清掉了在岛上的守则'})
         return t
 
     def holds(self) -> list:
@@ -452,14 +449,14 @@ class Journal:
         else:
             self.s.pop('hold', None)
         self._add({'kind': 'event', 'ev': 'rules',
-                   'text': f"你让小镇那边这几类事先停住等你：{'；'.join(HOLD_KINDS[k] for k in items)}" if items else '你取消了「先停住等你」'})
+                   'text': f"你定了在岛上这几类事先停住再确认：{'；'.join(HOLD_KINDS[k] for k in items)}" if items else '你取消了「先停住再确认」'})
         return items
 
     def held(self, text: str):
         t = short(text, 80)
         if t:
             self.s['held'] = [{'ts': self.now(), 'text': t}, *(self.s.get('held') or [])][:HELD_KEEP]
-            self._add({'kind': 'event', 'ev': 'held', 'tag': 'held', 'text': f'小镇那边想{t}，照你的规矩停住了，没办'})
+            self._add({'kind': 'event', 'ev': 'held', 'tag': 'held', 'text': f'你在岛上刚想{t}，照你定的规矩停住了，没办'})
 
     def held_since(self, ts: float) -> list:
         return [h for h in self.s.get('held') or [] if h['ts'] > ts]

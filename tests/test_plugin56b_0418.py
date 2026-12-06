@@ -50,7 +50,7 @@ def test_3_the_moves_the_town_played_go_into_the_record_as_town_played_before_he
     g = j.table_raw('g_7')
     assert [(m['play'], bool(m.get('auto'))) for m in g['moves']] == [('小镇代打：pass', True), ('小镇代打', True), ('33', False)]
     t = j.table('g_7')
-    assert '替你出了 1 手' in t['note']                                          # only her own move
+    assert '你自己出了 1 手' in t['note']                                          # only her own move
     assert '小镇代打：pass、小镇代打、33「压」' in t['moves']
     recap = recap_game({'title': '斗地主', 'moves': g['moves']})
     assert '你出了 1 手（33）' in recap and '小镇代打了 2 手' in recap

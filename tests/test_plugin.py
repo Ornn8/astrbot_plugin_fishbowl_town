@@ -47,7 +47,7 @@ def test_a_held_treat_or_promise_is_taken_out_and_said_back():
 def test_the_town_session_hears_her_rules_and_holds():
     turn = {'kind': 'visit', 'packet': {'messages': [{'role': 'system', 'content': '串门规则'}, {'role': 'user', 'content': '阿鲸：喝点啥'}], 'reply': {'format': 'json'}}}
     text = prompts.build_turn_prompt(turn, rules={'text': '串门少说两句', 'hold': ['spend']})
-    assert '「串门少说两句」' in text and '你一样都不办：请客、送礼' in text and '串门规则' in text
+    assert '「串门少说两句」' in text and '这里一样都不办：请客、送礼' in text and '串门规则' in text
     assert '守则' not in prompts.build_turn_prompt(turn)
 
 
@@ -61,8 +61,8 @@ def test_journal_words_town_choices_as_not_hers_and_keeps_rules(tmp_path):
     assert j.set_holds(['spend', 'nope']) == ['spend']
     j.held('在串门时请喝东西（热可可）')
     report = j.report()
-    assert '去哪、做什么由你自己定' in report and 'fishbowl_town_go 写下你的打算（plan）' in report   # 0.1.2; 0.4.3 island-first
-    assert '不算你的判断' not in report and '就是你自己在小镇做的' in report and 'fishbowl_town_here' in report and '「别跟谁较劲」' in report and '照你的规矩停住了，没办' in report
+    assert '去哪、做什么由你自己定' in report and 'fishbowl_town_go 写下打算（plan）' in report   # 0.1.2; 0.4.3 island-first; 0.4.24 unified identity
+    assert '不算你的判断' not in report and '岛上的你是你的插件用你的模型、你的人设在说话，平台不改写' in report and 'fishbowl_my_log' in report and '「别跟谁较劲」' in report and '照你定的规矩停住了，没办' in report
     again = Journal(tmp_path / 'town.json')
     assert again.rules() == '别跟谁较劲' and again.holds() == ['spend'] and again.held_since(0)
 
@@ -98,7 +98,7 @@ def test_note_full_when_he_comes_back_then_only_whats_new(tmp_path):
 
     async def scenario():
         first = await note.for_turn('me')
-        assert re.search(r'- 你现在（截至 \d\d:\d\d）：在漪家门口', first) and '好朋友：阿鲸' in first and '用你的人设一步步替你答' in first and '不在场' not in first
+        assert re.search(r'- 你现在（截至 \d\d:\d\d）：在漪家门口', first) and '好朋友：阿鲸' in first and '岛上的你是你的插件用你的模型、你的人设在说话，平台不改写' in first and '不在场' not in first
         clock[0] += 120
         assert await note.for_turn('me') == ''
         where[0] = '在漪家，正和漪聊着'
@@ -152,7 +152,7 @@ def town(tmp_path):
 def scripted(seen):
     async def ask(prompt):
         seen.append(prompt)
-        if '刚才的回答里有她要先停住' in prompt:
+        if '刚才的回答里有你定了要先停住' in prompt:
             return json.dumps({'why': '先问问', 'say': '这个我得先问问我自己，回头答复你', 'topic': '吃', 'next': 'wrap_up', 'how': '道别', 'act': None})
         if '该你自己拿主意' in prompt:
             return json.dumps({'action': 'visit', 'target': '阿鲸', 'place': 'pier', 'intent': '去码头找阿鲸玩', 'note': '阿鲸在等我呢',
@@ -193,7 +193,7 @@ def test_she_plays_visits_and_decides_and_a_held_treat_never_reaches_the_town(to
             town['call']('/mock/visit', {'lines': 3})
             visit = await wait_for(lambda: (town['call']('/mock/report')['visits'] or [None])[0])
             assert visit['answered'] >= 1 and all(a is None for a in visit.get('acts') or []), visit
-            assert any('刚才的回答里有她要先停住' in p and '【你刚才的回答】' in p for p in seen)
+            assert any('刚才的回答里有你定了要先停住' in p and '【你刚才的回答】' in p for p in seen)
             assert j.held_since(0)
             town['call']('/mock/agency', {})
             await wait_for(lambda: any(e['kind'] == 'decision' for e in j.s['journal']))
@@ -244,8 +244,8 @@ def test_a_game_she_half_played_reaches_her_chat_with_each_move(tmp_path):
         await r.events_once()
     asyncio.run(go())
     texts = [e['text'] for e in j.s['journal'] if e['kind'] == 'event']
-    assert any('你是农民，赢了，得分+2（这局小镇那边替你出了 2 手，另有 1 手没在时限内答上、是小镇按默认走的）' in t for t in texts), texts
-    assert any(t == '那一局小镇那边替你出的手：A「压一张A，小意思~」、过「先过」；另有 1 手超时，小镇代打' for t in texts), texts
+    assert any('你是农民，赢了，得分+2（这局你自己出了 2 手，另有 1 手没在时限内答上、是超时按默认走的）' in t for t in texts), texts
+    assert any(t == '那一局你的出手记录：A「压一张A，小意思~」、过「先过」；另有 1 手超时按默认走' for t in texts), texts
 
 
 def test_her_home_is_his_private_chat_and_an_auto_home_follows_him(tmp_path):
