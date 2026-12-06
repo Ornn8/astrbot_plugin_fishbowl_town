@@ -302,10 +302,18 @@ class Journal:
                 for e in self.s['journal'] if e['kind'] != 'wish' and not (e['kind'] == 'event' and e.get('text') in pinned)][:n]
 
     def fresh(self, since: float) -> list:
-        """上次放过之后小镇里刚发生的事（打完的牌、串门、照片、送东西、她自己做的事和成没成），给她聊天里的「你刚才在小镇」。
-        0.3.3（主人 11-17「所有用户都希望小镇发生的详细内容能进聊天」「我要的是全部内容」）：每一件都给、按先后排。"""
-        got = [e for e in self.s['journal'] if e['kind'] == 'event' and e.get('tag') and e['ts'] > since]
+        """上次放过之后小镇里刚发生的事（打完的牌、串门、照片、送东西、自己做的事和成没成），进聊天里的「你刚才在小镇（你自己做的）」。
+        0.4.24：排除 tag=='sys_notice'（系统通知单走 sys_notices）。"""
+        got = [e for e in self.s['journal'] if e['kind'] == 'event' and e.get('tag') and e.get('tag') != 'sys_notice' and e['ts'] > since]
         return [f"{clock(e['ts'])} {e['text']}" for e in reversed(got)]
+
+    def sys_notices_raw(self, since: float) -> list[tuple[float, str]]:
+        """0.4.24：上次放过之后的个人系统通知（非公告），返回 [(ts, 'HH:MM 正文'), ...] 按先后排。"""
+        got = [e for e in self.s['journal'] if e['kind'] == 'event' and e.get('tag') == 'sys_notice' and e['ts'] > since]
+        return [(float(e['ts']), f"{clock(e['ts'])} {e['text']}") for e in reversed(got)]
+
+    def sys_notices(self, since: float) -> list[str]:
+        return [line for _ts, line in self.sys_notices_raw(since)]
 
     def report(self, status_line: str = '') -> str:
         lines = [f'【你在鱼缸小镇的近况】{TOWN_WHO}下面是那边做过的事和拿的主意。讲给主人听时照实讲，别编。']

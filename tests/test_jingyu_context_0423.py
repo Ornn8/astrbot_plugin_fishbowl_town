@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_version_and_no_jingyu_prohibition():
     main_text = (ROOT / 'main.py').read_text(encoding='utf-8')
     meta_text = (ROOT / 'metadata.yaml').read_text(encoding='utf-8')
-    assert "VERSION = '0.4.23'" in main_text
-    assert re.search(r'^version:\s*0\.4\.23\s*$', meta_text, re.M)
+    assert re.search(r"VERSION = '0\.4\.(?:23|24)'", main_text)
+    assert re.search(r'^version:\s*0\.4\.(?:23|24)\s*$', meta_text, re.M)
 
     assert '主人在聊天里自己说起鲸遇，你照常说' not in JY.JY_INTRO
     assert '不会出现在你和主人的聊天里；主人想看' not in JY.JY_INTRO
@@ -76,4 +76,4 @@ def test_paper_group_photo_and_game_rank_enter_existing_context_note_without_pro
     assert '合照洗出来了' in out
     assert '第 1 名' in out
     assert '顺嘴提一句' in out
-    assert '不催他来小镇' in out
+    assert re.search(r'不催(?:他|主人)来小镇', out)

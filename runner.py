@@ -611,6 +611,8 @@ class Runner:
                     self.on_event(it)     # 0.4.7 一起盖楼：楼盖好了（主人在账户页点了确认也算）
                 except Exception:  # noqa: BLE001
                     pass
+            if ev.is_board(it):
+                continue                  # 0.4.24：公告/宣传类事件只留公告栏，绝不进简报与主聊天背景
             d = it.get('data') if isinstance(it.get('data'), dict) else None
             # 超时代打的一手记到那局上；一局打完，结果后面带上那边替她出了几手、超时几手，本子里另记一行每一手
             if kind == 'outside_turn' and d and d.get('what') == 'timeout' and d.get('ref'):
@@ -629,23 +631,29 @@ class Runner:
                 it = {**it, 'data': {**d, 'facts': re.sub(r'[。.]\s*$', '', str(d.get('facts') or d.get('summary') or '')) + table['note']}}
             line = ev.describe(it)
             if kind in ('outside_receipt', 'service') and d is not None:
-                own = ev.own_line(kind, d)               # 0.3.3：她自己做的事，一行她看得懂的话
-                if own:
-                    j.event(kind, own, ev.own_tag(kind, d))
-                    if kind == 'service' and self.brief:
-                        try:
-                            self.brief(own)                  # 小镇简报照旧有这件（回执本来就不进简报）
-                        except Exception:  # noqa: BLE001
-                            pass
+                if ev.is_system_tell(it):
+                    cleaned = ev._sentences(ev.clean_notice(str(d.get('facts') or d.get('text') or '')))
+                    if cleaned:
+                        j.event(kind, cleaned, ev.SYS_NOTICE_TAG)
+                    line = None           # 0.4.24：系统个人通知仅被动进「镇上通知」，不主动触发 brief
+                else:
+                    own = ev.own_line(kind, d)               # 0.3.3：自己做的事，一行看得懂的话
+                    if own:
+                        j.event(kind, own, ev.own_tag(kind, d))
+                        if kind == 'service' and self.brief:
+                            try:
+                                self.brief(own)              # 小镇简报照旧有这件（回执本来就不进简报）
+                            except Exception:  # noqa: BLE001
+                                pass
                     line = None
             if line and kind == 'decided':
                 self.log.info(f"[鱼缸小镇] 小镇替她定的事：{line.replace('· 小镇替她定的事', '', 1)}")   # 0.4.18：只记日志，不叫她开口
-            if line and kind not in ev.QUIET:
+            if line and not ev.is_quiet(it):
                 tag = ev.FRESH_TAG.get(kind, '')
                 j.event(kind, ev.no_money(line) if tag else line, tag)
-                if self.brief and kind not in ('outside_turn', 'outside_receipt') and not meet:
+                if self.brief and kind not in ('outside_turn', 'outside_receipt', 'town_notice') and not meet:
                     try:
-                        self.brief(ev.no_money(line))          # 0.2.0 小镇简报：她在小镇的事攒着，一阵一阵跟主人说
+                        self.brief(ev.no_money(line))          # 0.2.0 小镇简报：在小镇的事攒着，一阵一阵跟主人说
                     except Exception:  # noqa: BLE001 - the brief never stops the events
                         pass
             if table and table['moves']:

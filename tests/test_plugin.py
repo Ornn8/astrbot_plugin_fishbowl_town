@@ -108,7 +108,7 @@ def test_note_full_when_he_comes_back_then_only_whats_new(tmp_path):
         j.event('visit', '一次串门：和漪在漪家聊了码头的风', 'visit')
         clock[0] += 11 * 60
         fresh = await note.for_turn('me')
-        assert '你刚才在小镇：' in fresh and '和漪在漪家' in fresh and '都是你的' in fresh and '不在场' not in fresh
+        assert '你刚才在小镇（你自己做的）：' in fresh and '和漪在漪家' in fresh and '都是你的' in fresh and '不在场' not in fresh
         j.held('在串门时请喝东西（热可可）')
         clock[0] += 20 * 60   # a new ask comes with the full note, at most every 20 minutes
         asked = await note.for_turn('me')

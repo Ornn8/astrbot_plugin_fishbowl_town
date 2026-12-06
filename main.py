@@ -42,11 +42,29 @@ try:
 except ImportError:  # 旧版本：AstrBot 也收 {'type': 'text', 'text': ...}
     TextPart = None
 
-VERSION = '0.4.23'
+VERSION = '0.4.24'
 PLUGIN = 'astrbot_plugin_fishbowl_town'
 VERDICT_ZH = {'yes': '同意', 'no': '不同意', 'not_now': '先不急'}
 OFF_DUTY = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着）。要去小镇，请主人到 AstrBot 插件配置「鱼缸小镇」里打开。'
 NOT_OWNER = '这个只有在和主人的私聊里能用。'
+
+
+def brief_text(items: list[str], notices: list[str] = ()) -> str:
+    """0.4.24：小镇简报拆成「你自己做的」与可选「镇上通知（系统发的，可不提）」两段，绝不替小镇打广告。"""
+    facts = '；'.join(x for x in items if x)
+    n_list = [x for x in (notices or ()) if x]
+    parts = [
+        '【鱼缸小镇插件 · 小镇简报】这是插件附上的资料，不是主人说的话。',
+        f'你刚才在小镇（你自己做的）：{facts}。',
+    ]
+    if n_list:
+        parts.append(f"镇上通知（系统发的，可不提）：{'；'.join(n_list)}。")
+    parts.append(
+        '上面「你自己做的」用一句你自己的话跟主人说一声（像随口报个近况，比如「我刚在小镇……」），不用展开、不用问主人。'
+        '「镇上通知」是系统发的，不是你自己去做的，不要主动当近况讲给主人，也不要替小镇或鱼缸岛打广告、宣传新功能/门票/活动/拍照/插件更新，主人问起再如实答。'
+        '只输出你要发给主人的那一句。'
+    )
+    return '\n'.join(parts)
 
 
 class FishbowlTown(Star):
@@ -151,6 +169,8 @@ class FishbowlTown(Star):
         if self.config.get('auto_update', False):
             if self.journal.s.get('update_failed') != info['version']:
                 self._start_install(info, self.owner_umo())
+            return
+        if not self.config.get('update_notify', False):
             return
         if self.journal.s.get('update_told') == info['version'] or not self.owner_umo():
             return
@@ -545,12 +565,11 @@ class FishbowlTown(Star):
         if (not self.owner_umo() or now - float(self.journal.s.get('brief_at') or 0) < self.BRIEF_EVERY
                 or now - self.home.last_said(self.owner_umo()) < self.BRIEF_IDLE):
             return
-        facts = '；'.join(self._brief)
+        facts = list(self._brief)
         self._brief.clear()
         self.journal.s['brief_at'] = now
         self.journal.save()
-        prompt = (f'【鱼缸小镇插件 · 小镇简报】这是插件附上的资料，不是主人说的话。你刚才在小镇：{facts}。这些都是你自己在小镇做的。'
-                  '用一句你自己的话跟主人说一声（像随口报个近况，比如「我刚在小镇……」），不用展开、不用问他。只输出你要发给他的那一句。')
+        prompt = brief_text(facts)
         asyncio.create_task(self._tell(prompt))
 
     # --- 主人跟她聊天时：附上小镇近况 ---------------------------------------------------------------------------------------

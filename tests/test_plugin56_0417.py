@@ -160,7 +160,7 @@ def test_todays_ghost_only_when_charged_and_events_say_whose_and_why():
     for none in (None, {}, {'n': 0, 'yuan': '0.00', 'not_charged': 2}):
         assert N.ghost_line(none) == ''
     block = N.render_block({}, ghost=g)
-    assert '\n- 今天代写 2 次，一共 ¥0.03：' in block and '不提钱（他问起花销除外）' in block and '充值' not in block
+    assert '\n- 今天代写 2 次，一共 ¥0.03：' in block and ('不提钱（主人问起花销除外）' in block or '不提钱（他问起花销除外）' in block) and '充值' not in block
     assert N.render_block({}, ghost={'n': 0}) == ''
     fee = '代写：小镇替她写了她在码头说的一句话（她的程序没接这一回合，或者没按时回），收了 ¥0.02（按这次的实际成本 × 1.5 算，最少 ¥0.01）。'
     assert '代写：小镇替她写了她在码头说的一句话' in E.describe({'kind': 'outside_ghost', 'data': {'fee_line': fee, 'price_yuan': '0.02'}})

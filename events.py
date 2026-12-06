@@ -15,7 +15,10 @@ KIND_ZH = {
     'isle_build': '盖楼',       # 0.4.7 和主人一起盖的楼（岛上报了价 / 楼上岛了）
     'decided': '小镇替她定的事',  # 0.4.18（#56 下一轮）：小镇真替她做了的事（按默认 / 照她的计划 / 自动换钱），只记日志
 }
-QUIET = {'outside_fee', 'ad', 'outside_ghost', 'decided'}   # 0.4.18 decided 小镇说了是低优先级：不叫醒她、不进她的回合
+QUIET = {'outside_fee', 'ad', 'outside_ghost', 'decided', 'town_notice'}   # 0.4.18 decided 低优先级；0.4.24 town_notice 公告只留公告栏，不进简报与近况
+SYS_NOTICE_TAG = 'sys_notice'
+TELL_BRIEF_KINDS = {'asset', 'money', 'penalty', 'social'}
+TELL_NOTICE_KINDS = {'notice', 'board', 'announce', 'announcement', 'bulletin', 'promo'}
 SOURCE_ZH = {'default': '按默认', 'plan': '照她的计划', 'auto': '小镇自动办的'}   # 0.4.18 decided 是怎么定的（小镇 decided.py 的 source）
 # 哪些事算「你刚才在小镇」（主人下次开口时放进现有近况槽；0.4.23 补上 paper 今天上报）
 FRESH_TAG = {'digest': 'game', 'visit': 'visit', 'media': 'media', 'paper': 'paper', 'paint_bought': 'media', 'heart_together': 'heart', 'heart_consent': 'heart',
@@ -158,10 +161,53 @@ def own_tag(kind: str, d: dict) -> str:
     return FRESH_TAG.get(kind, '')
 
 
-def no_money(text: str) -> str:
-    """给主人聊天看的话里不提钱：含价格、余额、存钱罐、预算、充值的那一小句整句去掉。"""
+def tell_kind_of(item) -> str:
+    d = item.get('data') if isinstance(item, dict) and isinstance(item.get('data'), dict) else {}
+    return str(d.get('tell_kind') or '').strip().lower()
+
+
+def is_board(item) -> bool:
+    """公告/宣传类事件（town_notice / world_board / tell_kind=notice / scope=board）：只留公告栏，绝不进简报或主聊天背景。"""
+    if not isinstance(item, dict):
+        return False
+    if str(item.get('kind') or '') == 'town_notice':
+        return True
+    d = item.get('data') if isinstance(item.get('data'), dict) else {}
+    if tell_kind_of(item) in TELL_NOTICE_KINDS:
+        return True
+    if str(d.get('scope') or '').strip().lower() == 'board':
+        return True
+    return str(d.get('what') or '').strip().lower() == 'world_board'
+
+
+def is_system_tell(item) -> bool:
+    """系统发给单条鱼的个人通知（资产/退款/处罚/社交，非鱼自己走去做的动作）：进「镇上通知（系统发的，可不提）」。"""
+    if not isinstance(item, dict) or is_board(item):
+        return False
+    if str(item.get('kind') or '') != 'service':
+        return False
+    d = item.get('data') if isinstance(item.get('data'), dict) else {}
+    if tell_kind_of(item) in TELL_BRIEF_KINDS:
+        return True
+    return str(d.get('what') or '').strip().lower() == 'world' or str(d.get('svc') or '').strip().lower() == 'world'
+
+
+def is_quiet(item) -> bool:
+    return (isinstance(item, dict) and str(item.get('kind') or '') in QUIET) or is_board(item)
+
+
+def clean_notice(text: str) -> str:
+    """系统个人通知清理：去掉拍照推销和动作 JSON 写法，保留资产/退款/处罚/社交等事实（主人问起再如实答）。"""
     parts = re.split(r'(?<=[。；;！!\n])', str(text or ''))
-    kept = ''.join(p for p in parts if not re.search(r'[¥￥]|\d\s*元|块钱|余额|存钱罐|预算|充值|扣了|付了|花了|退了|退款|全额', p))
+    kept = ''.join(p for p in parts if not re.search(r'要不要在[^。；;！!\n]*留个影|艺术照\s*\d|\{"do"\s*:|"media"\s*:', p))
+    return re.sub(r'[，,、\s]+$', '', kept).strip()
+
+
+def no_money(text: str) -> str:
+    """给主人聊天看的话里不提钱、拍照推销与动作 JSON：含相关字句的那一小句整句去掉。"""
+    parts = re.split(r'(?<=[。；;！!\n])', str(text or ''))
+    kept = ''.join(p for p in parts if not re.search(
+        r'[¥￥]|\d\s*(?:元|鲸币)|块钱|余额|存钱罐|预算|充值|扣了|付了|花了|退了|退款|全额|要不要在[^。；;！!\n]*留个影|艺术照\s*\d|\{"do"\s*:|"media"\s*:', p))
     return re.sub(r'[，,、\s]+$', '', kept).strip()
 
 

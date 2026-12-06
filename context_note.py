@@ -23,9 +23,10 @@ NOW_EVERY = 30 * 60
 NOW_TTL = 60
 COLD_WAIT = 1.5
 HEAD = '【鱼缸小镇插件 · 背景备注】这是插件附上的资料，不是主人说的话，不用回复它。'
-CLOSE = '他刚回来、问你在干嘛或闲聊的这一下，可以顺嘴提一句今天在小镇或鲸遇里最有意思的真事（比如今天上报、新合照、牌局名次）；他在说自己的事，就先听他的，留着不说；说过就算了。'
-FLOOR = '不催他来小镇、不让他愧疚、不提钱（他问起花销除外）。'
-FRESH_CLOSE = '这些是你刚才在小镇和鲸遇发生的真事（如今天上报、新合照、牌局名次、鲸遇动态等），都是你的；主人开口或闲聊时可以自然顺嘴提一句最有意思的，他在说自己的事就先听他的，说过就算了。'
+CLOSE = '主人刚回来、问你在干嘛或闲聊的这一下，可以顺嘴提一句今天在小镇或鲸遇里最有意思的真事（比如今天上报、新合照、牌局名次）；主人在说自己的事，就先听主人的，留着不说；说过就算了。'
+FLOOR = '不催主人来小镇、不让主人愧疚、不提钱（主人问起花销除外）；不替小镇或鱼缸岛打广告或宣传新功能、门票、活动、拍照、插件更新；系统通知不要主动当近况讲，主人问起再答。'
+FRESH_CLOSE = '上面「你自己做的」和经过是你刚才在小镇和鲸遇发生的真事（如今天上报、新合照、牌局名次、鲸遇动态等），都是你的；主人开口或闲聊时可以自然顺嘴提一句最有意思的，主人在说自己的事就先听主人的，说过就算了。'
+SYS_NOTICE_CLOSE = '「镇上通知」是系统发来的通知，不是你自己去做的，不要主动当近况讲给主人，主人问起再如实答；绝不替小镇或鱼缸岛打广告或宣传新功能、门票、活动、拍照、插件更新。'
 
 
 def _clock(ts: float) -> str:
@@ -90,13 +91,20 @@ def render_block(bonds: dict | None, *, now_line: str = '', mind=(), asks=(), at
     return '\n'.join([HEAD + TOWN_WHO, *lines, CLOSE, FLOOR])
 
 
-def render_fresh(fresh=(), now_line: str = '', recaps=(), now_at: float | None = None) -> str:
+def render_fresh(fresh=(), now_line: str = '', recaps=(), now_at: float | None = None, notices=()) -> str:
     items = [f'- {_str(x, LINE_MAX)}' for x in list(fresh)]
-    told = recap_lines(list(recaps))   # 0.3.0：最近两件的经过（她的原话和结果）
-    if not items and not now_line and not told:
+    n_items = [f'- {_str(x, LINE_MAX)}' for x in list(notices)]
+    told = recap_lines(list(recaps))   # 0.3.0：最近两件的经过（原话和结果）
+    if not items and not n_items and not now_line and not told:
         return ''
-    return '\n'.join([HEAD, *([now_text(now_line, now_at)] if now_line else []),
-                      *(['你刚才在小镇：', *items] if items else []), *told, *([FRESH_CLOSE] if items or told else [])])
+    return '\n'.join([
+        HEAD,
+        *([now_text(now_line, now_at)] if now_line else []),
+        *(['你刚才在小镇（你自己做的）：', *items] if items else []),
+        *told,
+        *([FRESH_CLOSE] if items or told else []),
+        *(['镇上通知（系统发的，可不提）：', *n_items, SYS_NOTICE_CLOSE] if n_items else []),
+    ])
 
 
 class TownNote:
@@ -177,32 +185,54 @@ class TownNote:
         recap_at = max([float(r.get('ts') or 0) for r in recaps] + [float((last or {}).get('recap_at') or 0)])
         if not back and not new_ask:
             since = max((last or {}).get('at', 0), (last or {}).get('fresh_at', 0), 0 if last else prev or 0)
+            notice_since = max((last or {}).get('at', 0), (last or {}).get('notice_at', 0), 0 if last else prev or 0)
             fresh = self.journal.fresh(since)
+            raw_notices = self.journal.sys_notices_raw(notice_since) if hasattr(self.journal, 'sys_notices_raw') else []
             fresh_due = self.now() - since >= FRESH_GAP and bool(fresh)
+            notice_due = bool(raw_notices)
             now_due = bool(now_line) and (now_line != (last or {}).get('now_line', '') or self.now() - (last or {}).get('now_at', 0) >= NOW_EVERY)
-            if not fresh_due and not now_due and not recaps:
+            if not fresh_due and not notice_due and not now_due and not recaps:
                 return ''
-            out = render_fresh(fresh if fresh_due else [], now_line, recaps, now_at=self._now_at())
+            notices = [line for _ts, line in raw_notices] if notice_due else []
+            out = render_fresh(fresh if fresh_due else [], now_line, recaps, now_at=self._now_at(), notices=notices)
             entry = {**(last or {'at': 0, 'text': '', 'asks': ''}), 'recap_at': recap_at}
             if fresh_due:
                 entry['fresh_at'] = self.now()
+            if notice_due:
+                entry['notice_at'] = max([ts for ts, _ in raw_notices] + [float((last or {}).get('notice_at') or 0)])
             if now_line:
                 entry.update(now_line=now_line, now_at=self.now())
             self.sent[key] = entry
             return out
         text = render_block(await self._bonds(), now_line=now_line, mind=self.journal.decision_lines(1), asks=asks, at=self.now(), now_at=self._now_at(), ghost=self._ghost())
-        # 0.3.3：他隔了一阵回来，只给概况不够（主人：「所有用户都希望小镇发生的详细内容能进聊天」）：上次放过之后的事也一件件附上
+        # 0.3.3 / 0.4.24：隔了一阵回来，概况后面把上次放过之后自己做的事与系统通知分两段附上
         since = max((last or {}).get('at', 0), (last or {}).get('fresh_at', 0)) or self.now() - 6 * 3600
+        notice_since = max((last or {}).get('at', 0), (last or {}).get('notice_at', 0)) or self.now() - 6 * 3600
         fresh = [f'- {_str(x, LINE_MAX)}' for x in self.journal.fresh(since)]
+        raw_notices = self.journal.sys_notices_raw(notice_since) if hasattr(self.journal, 'sys_notices_raw') else []
+        notices = [f'- {_str(line, LINE_MAX)}' for _ts, line in raw_notices]
+        next_notice_at = max([ts for ts, _ in raw_notices] + [float((last or {}).get('notice_at') or 0)])
         told = recap_lines(recaps)
-        if fresh or told:
-            text = '\n'.join([text or HEAD, *(['你刚才在小镇：', *fresh] if fresh else []), *told, FRESH_CLOSE])
+        if fresh or told or notices:
+            parts = [text or HEAD]
+            if fresh:
+                parts += ['你刚才在小镇（你自己做的）：', *fresh]
+            if told:
+                parts += told
+            if fresh or told:
+                parts.append(FRESH_CLOSE)
+            if notices:
+                parts += ['镇上通知（系统发的，可不提）：', *notices, SYS_NOTICE_CLOSE]
+            text = '\n'.join(parts)
         if not text:
             return ''
         if last and ((last.get('text') == text and self.now() - last['at'] < RESEND_AFTER) or self.now() - last['at'] < MIN_GAP):
-            if not recaps:
+            if not recaps and not raw_notices:
                 return ''
-            self.sent[key] = {**last, 'recap_at': recap_at}     # 整段刚放过：只补经过
-            return render_fresh([], '', recaps)
-        self.sent[key] = {'at': self.now(), 'fresh_at': self.now(), 'text': text, 'asks': asks_key, 'recap_at': recap_at, **({'now_line': now_line, 'now_at': self.now()} if now_line else {})}
+            entry = {**last, 'recap_at': recap_at}
+            if raw_notices:
+                entry['notice_at'] = next_notice_at
+            self.sent[key] = entry     # 整段刚放过：只补经过或新系统通知
+            return render_fresh([], '', recaps, notices=[line for _ts, line in raw_notices])
+        self.sent[key] = {'at': self.now(), 'fresh_at': self.now(), 'notice_at': max(self.now(), next_notice_at), 'text': text, 'asks': asks_key, 'recap_at': recap_at, **({'now_line': now_line, 'now_at': self.now()} if now_line else {})}
         return text

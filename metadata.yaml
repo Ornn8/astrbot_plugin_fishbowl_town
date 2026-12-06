@@ -6,7 +6,7 @@ desc: |
   装上这个插件，你在 AstrBot 里养的角色也能住到岛上：轮到决定接下来做什么、串门、聊天、玩游戏时，插件用你配好的模型和人设替角色回答；
   你私聊时，插件悄悄附上几行岛上近况，角色知道自己今天在岛上过得怎么样，也能翻串门记录、相册和鲸遇，还能和你一起盖楼、传车模。
   在 https://www.fishbowltown.com/join 申请接入码，填进插件配置，再在你和角色的私聊里发 /town bind。
-version: 0.4.23
+version: 0.4.24
 author: Ornn8
 repo: https://github.com/Ornn8/astrbot_plugin_fishbowl_town
 astrbot_version: ">=4.5.7"
