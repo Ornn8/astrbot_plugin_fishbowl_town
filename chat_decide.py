@@ -24,7 +24,7 @@ import time
 from astrbot.api import logger
 
 from .isle import stops_of, stops_text
-from .journal import WAKE, wish_receipt
+from .journal import WAKE, has_treat_ask, wish_receipt
 from .old_town import isle_lines
 
 WAIT_MIN = 8
@@ -36,7 +36,23 @@ PIGGY_GAP_S = 30 * 60
 PIGGY_FOR_S = 15 * 60
 REPLY_WAIT_S = 10 * 60
 MISS_LIMIT = 2
-URGENT = {'wish', 'heart', 'invited', 'promise_due', 'challenged', 'meet_ask', 'guest', 'door'}
+URGENT = {'wish', 'heart', 'invited', 'promise_due', 'challenged', 'meet_ask', 'treat_ask', 'guest', 'door'}
+PULL_TARGET_RE = re.compile(r'主人托的话|你答应主人的事|主人的话')
+
+
+def has_pull_target(turn: dict | None, journal) -> bool:
+    """这一回合是不是「有明确目标的 pulled」（非启动/重连空拉）：手上有待办打算、刚钉过岛上动作，或包里自带请客/主人托话目标。"""
+    if journal and journal.pending_wish():
+        return True
+    if journal and hasattr(journal, 'pins') and journal.pins():
+        return True
+    if has_treat_ask(turn):
+        return True
+    msgs = ((turn or {}).get('packet') or {}).get('messages') or []
+    for m in msgs:
+        if isinstance(m, dict) and m.get('role') == 'user' and PULL_TARGET_RE.search(str(m.get('content') or '')):
+            return True
+    return False
 # 0.4.13 客人上门、门后的比赛轮到她：排在「照她定的打算办」前面先回（不然她有自己的打算时客人没人回）；她的打算留着，下一回合照办
 SERVE = {'guest', 'door'}
 # 0.4.14（没新事不叫 B，协调 11-24 批；和 DSH 0.9.18 同一套）：插件在聊天里问过她、回了「过几分钟再叫我」，到点那一下她没定要做什么、
@@ -324,11 +340,10 @@ class ChatDecide:
             return {'role': 'rules'}
         if self.j.wish_is_own() and self.j.pending_wish():
             return {'role': 'execute'}
-        if any(r in URGENT for r in reasons):
+        if any(r in URGENT for r in reasons) or ('world' in reasons and has_treat_ask(turn)):
             return {'role': 'rules'}
-        # 0.4.6（林小鱼 11-22「她调『去小镇』只回『等它开口』」）：聊天里的她用「去小镇」请小镇叫她（'pulled'，本机记着那句话）：
-        # 小镇会话当场照那句话定（role pull），不再回「等聊天里的她定」；插件启动时自己请的那一次（没记着话）照旧
-        if PULLED in reasons and self.j.pending_wish():
+        # 0.4.6 / 0.4.25（12-06 B11）：有明确目标的 pulled（待办打算 / 刚钉过的动作 / 包里带请客或主人托话）直接走 role pull；无目标启动空拉照旧
+        if PULLED in reasons and has_pull_target(turn, self.j):
             return {'role': 'pull'}
         umo = self.home_umo()
         if not umo:

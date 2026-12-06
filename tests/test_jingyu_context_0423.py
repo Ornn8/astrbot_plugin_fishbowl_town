@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 def test_version_and_no_jingyu_prohibition():
     main_text = (ROOT / 'main.py').read_text(encoding='utf-8')
     meta_text = (ROOT / 'metadata.yaml').read_text(encoding='utf-8')
-    assert re.search(r"VERSION = '0\.4\.(?:23|24)'", main_text)
-    assert re.search(r'^version:\s*0\.4\.(?:23|24)\s*$', meta_text, re.M)
+    assert re.search(r"VERSION = '0\.4\.(?:23|24|25)'", main_text)
+    assert re.search(r'^version:\s*0\.4\.(?:23|24|25)\s*$', meta_text, re.M)
 
     assert '主人在聊天里自己说起鲸遇，你照常说' not in JY.JY_INTRO
     assert '不会出现在你和主人的聊天里；主人想看' not in JY.JY_INTRO

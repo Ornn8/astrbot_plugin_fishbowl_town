@@ -45,7 +45,18 @@ TOWN_WHO = ('岛上的你是你的插件用你的模型、你的人设在说话�
 # 必须她自己回答的拿主意理由（她歇着也叫醒）；没什么可做的理由
 # 0.4.13：guest = 客人上门她的守店店、door = 门后的比赛轮到她（小镇 worldlink EVENT_WAKES）。客人押着钱等她，她说要歇着也叫醒
 #   （11-24 线上 20 家守店店约 430 件客人全作废：插件替她答了「先不动」）；主人定的勿扰时段照样算
-MUST_ANSWER = {'wish', 'heart', 'invited', 'promise_due', 'challenged', 'pulled', 'meet_ask', 'guest', 'door'}
+# 0.4.25（12-06 B11）：treat_ask（请客邀请）与带请客邀请的 world 唤醒免被休眠跳过（仍遵守勿扰时段）
+MUST_ANSWER = {'wish', 'heart', 'invited', 'promise_due', 'challenged', 'pulled', 'meet_ask', 'treat_ask', 'guest', 'door'}
+TREAT_ASK_RE = re.compile(r'请你去|treat_ok|有鱼请你')
+
+
+def has_treat_ask(turn: dict | None) -> bool:
+    """这一回合的用户内容（packet.messages）里是不是带着待答的请客邀请。"""
+    msgs = ((turn or {}).get('packet') or {}).get('messages') or []
+    for m in msgs:
+        if isinstance(m, dict) and m.get('role') == 'user' and TREAT_ASK_RE.search(str(m.get('content') or '')):
+            return True
+    return False
 # 0.4.13：小镇 11-25 起（old_quiet 开着）不发这几种了，新增的 isle_look（按平常的时候看看岛上）要叫她。这一行留着：小镇的开关拨回去时空醒照样不叫模型
 IDLE_REASONS = {'idle', 'fcode', 'ad', 'venue'}
 # 0.4.5：小镇到了她自己定的时间（她的 next_wake）来叫她：reasons 里带 'wake'（可能只有它）。这是她自己的一次拿主意，一定叫她的模型，
@@ -487,7 +498,7 @@ class Journal:
             return None
         if in_quiet(quiet, t):
             return {'why': '勿扰时段', 'minutes': clamp_min(quiet_left(quiet, t) + 1)}
-        if wish or (reasons and any(r in MUST_ANSWER for r in reasons)):
+        if wish or (reasons and (any(r in MUST_ANSWER for r in reasons) or ('world' in reasons and has_treat_ask(turn)))):
             return None
         if reasons and WAKE in reasons:              # 0.4.5 她自己定的时间到了
             return None

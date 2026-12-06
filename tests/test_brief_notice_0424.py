@@ -19,8 +19,8 @@ def test_version_0424_and_schema_update_notify_default_false():
     main_text = (ROOT / 'main.py').read_text(encoding='utf-8')
     meta_text = (ROOT / 'metadata.yaml').read_text(encoding='utf-8')
     schema = json.loads((ROOT / '_conf_schema.json').read_text(encoding='utf-8'))
-    assert "VERSION = '0.4.24'" in main_text
-    assert re.search(r'^version:\s*0\.4\.24\s*$', meta_text, re.M)
+    assert "VERSION = '0.4.25'" in main_text
+    assert re.search(r'^version:\s*0\.4\.25\s*$', meta_text, re.M)
     assert schema['update_notify']['default'] is False
     assert '你刚才在小镇（你自己做的）：' in main_text
     assert '镇上通知（系统发的，可不提）：' in main_text
