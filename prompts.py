@@ -221,7 +221,7 @@ def life_block(life, *, deciding: bool = False) -> list:
             LIFE_KEEP, '']
 
 
-def build_turn_prompt(turn: dict, *, seconds_left: int = 0, recent=(), wish: str = '', wish_own: bool = False, floors: str = '',
+def build_turn_prompt(turn: dict, *, seconds_left: int = 0, recent=(), wish: str = '', wish_own: bool = False, wish_owner: str = '', floors: str = '',
                       plan: str = '', rules: dict | None = None, life=(), role: str = '', wish_blocked: bool = False, wish_why: str = '', pins=()) -> str:
     p = turn.get('packet') or {}
     messages = p.get('messages') if isinstance(p.get('messages'), list) else []
@@ -238,7 +238,7 @@ def build_turn_prompt(turn: dict, *, seconds_left: int = 0, recent=(), wish: str
     how = (f'只输出你要说的这句话（不超过 {max_chars} 字）。不要引号、不要解释、不要 JSON。' if is_text
            else f"只输出一段 JSON（不超过 {max_chars} 字），不要代码块、不要别的文字。{chr(10) + '要的样子：' + reply['hint'] if reply.get('hint') else ''}")
     if kind == 'agency':
-        return _agency_prompt(turn, system, user, how, as_, left, recent, wish, wish_own, floors, rules, life, role, wish_blocked, wish_why, pins)
+        return _agency_prompt(turn, system, user, how, as_, left, recent, wish, wish_own, floors, rules, life, role, wish_blocked, wish_why, pins, wish_owner)
     if kind == 'activity':
         return '\n'.join([
             f"【鱼缸小镇 · 你在{purpose_zh(p.get('purpose'))}要开口】{'你在小镇叫' + as_ if as_ else ''}{left}",
@@ -314,7 +314,7 @@ def _wish_blocked(wish: str, why: str, own: bool) -> list:
 
 
 def _agency_prompt(turn, system, user, how, as_, left, recent, wish, wish_own, floors, rules, life=(), role: str = '',
-                   wish_blocked: bool = False, wish_why: str = '', pins=()) -> str:
+                   wish_blocked: bool = False, wish_why: str = '', pins=(), wish_owner: str = '') -> str:
     p = turn.get('packet') or {}
     actions = p.get('actions') if isinstance(p.get('actions'), list) and p.get('actions') else ['none']   # 0.4.13：小镇没列就只有 none（不再回落成全部老镇的动作）
     ask = isle_ask_of(turn)   # 0.4.10：岛上的计划回合 / 短唤醒：plan 照小镇的写（stops），插件不加自己 hours / doing 那一行
@@ -345,6 +345,8 @@ def _agency_prompt(turn, system, user, how, as_, left, recent, wish, wish_own, f
         *(['【你自己定的打算】', f'「{wish}」——这是你自己定的打算，现在就照着去做（选对应的动作；几件事、带时间的照上面说的排好）。'
            if role == 'execute' else f'「{wish}」——这是你自己说的打算，现在就照着去做（选对应的动作）；眼下真有更想做的也行，在 note 里说一声。', '']
           if wish and wish_own and not wish_blocked else []),
+        *(['【主人也在聊天里跟你说】', f'「{wish_owner}」——是主人的提议，不是你的打算；照不照、怎么排你自己定，上面你自己的打算照旧办。', '']
+          if wish and wish_own and wish_owner and not wish_blocked else []),   # 0.4.25
         *(['【主人刚才在聊天里跟你说】', f'「{wish}」——他想让你这样；去不去、怎么去还是你自己拿主意，想去就照着做，不想去就在 note 里说说为什么。', '']
           if wish and not wish_own and not wish_blocked else []),
         *([WISH_TRY, ''] if wish and not wish_blocked and role in ('pull', 'wake', 'friend') else []),

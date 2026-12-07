@@ -23,7 +23,7 @@ from .chat_home import ChatHome
 from .context_note import TownNote
 from .guide import guide_text
 from .jingyu import PER_DAY_HINT, jingyu_items, per_day
-from .journal import Journal, describe_decision, parse_quiet, TOWN_DECIDED, wish_receipt
+from .journal import Journal, describe_decision, parse_quiet, TOWN_DECIDED, wish_receipt, go_args
 from .prompts import HOLD_KINDS, SILENT
 from .isle import PicsRefused
 from .runner import Runner
@@ -867,13 +867,13 @@ class FishbowlTown(Star):
             return NOT_OWNER
         if not self.client:
             return OFF_DUTY
-        own = not wish.strip() and bool(plan.strip())
-        text = (wish.strip() or plan.strip() or '主人想让你去小镇玩')[:200]
-        self.journal.wish(text, own=own)
+        # 0.4.25（反馈 12-08：plan 和 wish 都填时 plan 整个丢了）：plan 一律留着、当她自己的打算（照着办、岛上的号都看它）；主人的话另记一格
+        text, own, owner_words = go_args(plan, wish)
+        self.journal.wish(text, own=own, owner=owner_words)
         try:
             await self.client.agency()
         except TownError as error:
-            return f"这会儿没叫到小镇（{error.code}）。{'你的打算' if own else '主人的话'}（「{text}」）已经记下了，下次拿主意时会看到。"
+            return f"这会儿没叫到小镇（{error.code}）。{('你的打算（主人的话也一起带上了）' if owner_words else '你的打算') if own else '主人的话'}（「{text}」）已经记下了，下次拿主意时会看到。"
         for _ in range(40):
             await asyncio.sleep(1)
             d = next((e for e in self.journal.s['journal'][:3] if e['kind'] == 'decision' and e.get('wish') == text), None)

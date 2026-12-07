@@ -73,6 +73,14 @@ def clock(ts: float) -> str:
     return time.strftime('%m-%d %H:%M', time.gmtime(ts + BJ))
 
 
+def go_args(plan: str = '', wish: str = '') -> tuple:
+    """0.4.25 fishbowl_town_go 的两个参数 -> (存下的打算, 是不是她自己的, 主人同时说的话)：plan 一律留着当她自己的打算，主人的话另记。"""
+    plan_in, wish_in = (plan or '').strip(), (wish or '').strip()
+    own = bool(plan_in)
+    text = (plan_in or wish_in or '主人想让你去小镇玩')[:200]
+    return text, own, (wish_in[:200] if own and wish_in and wish_in != plan_in else '')
+
+
 def wish_receipt(e: dict, kept: bool = False) -> str:
     """0.4.14（C）：拿主意时她手上有打算，那一回合给聊天里的她看的一句。办了：「照你说的：…」；办不成：「你想「…」，没办成：原因（，打算还留着）」。
     别的（她自己改了主意、没写办没办）-> ''，照旧写「你在小镇定了」。"""
@@ -341,7 +349,7 @@ class Journal:
             for e in items:
                 rc = wish_receipt(e, self._kept_now(e)) if e['kind'] == 'decision' else ''
                 body = rc or describe_decision(e, TOWN_DECIDED) if e['kind'] == 'decision' else (
-                    (f"你跟主人说想：「{e['text']}」" if e.get('own') else f"主人跟你说：「{e['text']}」") if e['kind'] == 'wish' else e['text'])
+                    (f"你跟主人说想：「{e['text']}」" + (f"；主人也说：「{e['owner']}」" if e.get('owner') else '') if e.get('own') else f"主人跟你说：「{e['text']}」") if e['kind'] == 'wish' else e['text'])
                 lines.append(f"- {clock(e['ts'])} {body}")
         else:
             lines += ['', '本机还没记下你在小镇的事。']
@@ -357,21 +365,29 @@ class Journal:
             elif e['kind'] == 'decision':
                 body = describe_decision(e, '在小镇定了')
             elif e['kind'] == 'wish':
-                body = f"她跟你说想：「{e['text']}」" if e.get('own') else f"你跟她说：「{e['text']}」"
+                body = f"她跟你说想：「{e['text']}」" + (f"（你说：「{e['owner']}」）" if e.get('owner') else '') if e.get('own') else f"你跟她说：「{e['text']}」"
             else:
                 body = re.sub(r'^你', '她', e['text'])
             out.append(f"{clock(e['ts'])} {body}")
         return out
 
     # --- 主人托的话 / 她自己说的打算 --------------------------------------------------------------------------------------
-    def wish(self, text: str, own: bool = False):
+    def wish(self, text: str, own: bool = False, owner: str = ''):
         t = short(scrub_text(text) or '主人想让你去小镇玩', 200)     # 0.4.14：这句话会带进小镇回合，存之前去掉网址、邮箱、@谁、数字串
-        again = (self.s.get('wish') or {}).get('text') == t
-        self.s['wish'] = {'text': t, 'ts': self.now(), **({'own': True} if own else {})}   # 0.4.14：没有 st = 在等；同一句话再说一遍（办不成以后）= 再试
+        o = short(scrub_text(owner), 200) if own and owner else ''      # 0.4.25：她自己的打算之外主人同时说的话，另记一格，不当目的地
+        o = o if o != t else ''
+        old = self.s.get('wish') or {}
+        again = old.get('text') == t and (old.get('owner') or '') == o
+        self.s['wish'] = {'text': t, 'ts': self.now(), **({'own': True} if own else {}), **({'owner': o} if o else {})}   # 0.4.14：没有 st = 在等；同一句话再说一遍（办不成以后）= 再试
         if again:
             self.save()
         else:
-            self._add({'kind': 'wish', 'text': t, **({'own': True} if own else {})})
+            self._add({'kind': 'wish', 'text': t, **({'own': True} if own else {}), **({'owner': o} if o else {})})
+
+    def wish_owner(self) -> str:
+        """0.4.25：她自己的打算之外主人同时说的话（没有 = ''）。"""
+        w = self.s.get('wish') or {}
+        return (w.get('own') and w.get('owner')) or ''
 
     def pending_wish(self) -> str:
         """0.4.14：只有「在等」的算；办不成留着的看 wish_state()。"""

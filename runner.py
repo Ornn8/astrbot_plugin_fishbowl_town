@@ -199,7 +199,7 @@ class Runner:
             held = j.wish_state() if kind == 'agency' else None
             pin_list = j.pins() if kind == 'agency' else []
             if kind == 'agency':
-                mind.update(recent=j.recent_for_agency(), wish=held['text'] if held else '', wish_own=bool(held and held['own']), role=role,
+                mind.update(recent=j.recent_for_agency(), wish=held['text'] if held else '', wish_own=bool(held and held['own']), wish_owner=((held or {}).get('owner') or '') if held and held['own'] else '', role=role,
                             wish_blocked=bool(held and held['st'] == 'blocked'), wish_why=(held or {}).get('why') or '',
                             pins=[f"- {p['line']}" for p in pin_list])
             if kind == 'visit':
