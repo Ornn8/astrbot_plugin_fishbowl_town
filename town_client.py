@@ -20,7 +20,7 @@ OLD_BASE = 'https://fish.bside-moon.cn/town/api/outside/'       # 更早的默�
 DEFAULT_BASE = API_BASE
 FALLBACK_AFTER = 2              # 入口机连着这么多次连不上，就改走主站
 FALLBACK_S = 10 * 60            # 走主站这么久，再试入口机
-SECRET = re.compile(r'(fbo_[A-Za-z0-9_-]{6,}|\bsk-[A-Za-z0-9_-]{8,})')
+SECRET = re.compile(r'(fbo_[A-Za-z0-9_-]{6,}|\bisk_[A-Za-z0-9_-]{5,}|\bsk-[A-Za-z0-9_-]{8,})')
 PIC_PATH = re.compile(r'/isle/pic/[0-9a-f]{12}\.(jpg|png)$')
 PIC_BYTES = 1_500_000
 # 长轮询时告诉小镇这个程序还答哪几种回合（小镇 outside_turns.py advertise()）

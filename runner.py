@@ -76,10 +76,11 @@ def again_prompt(prompt: str, said: str, correction: str) -> str:
 class Runner:
     def __init__(self, client, journal, ask, *, tell=None, notify=None, brief=None, quiet=lambda: None, her_name=lambda: '', log=None, now=time.time,
                  owner_life=None, owner_secret=None, on_echo=None, recap=lambda: True, decide=None, see=None, on_event=None, on_turn=None, rand=random.random,
-                 ask_chat=None, jingyu_secret=None, chat_on=None, turn_log=None, model_name=None):
+                 ask_chat=None, jingyu_secret=None, chat_on=None, turn_log=None, model_name=None, shop_keys=None):
         self.client, self.journal, self.ask = client, journal, ask
         self.turn_log = turn_log
         self.model_name = model_name
+        self.shop_keys = shop_keys
         self.rand = rand              # 0.4.10 重连等待的随机（测试里换成定的）
         self.on_event, self.on_turn = on_event, on_turn   # 0.4.7 一起盖楼（cobuild.py）：isle_build 事件、回合里看到的空地
         self.see = see                # 0.4.2 看图：查到的图能不能附给她（main._see_pics）
@@ -353,7 +354,18 @@ class Runner:
                         self.log.info(f'岛上的{"计划回合" if ask == "plan" else "短唤醒"} {tid}：{isle_said(ask, decided)}')
                 except ValueError:
                     decided = None
-            await self._post(tid, answer, turn, received)
+            posted = await self._post(tid, answer, turn, received)
+            raw_rc = posted.get('receipt') if isinstance(posted, dict) else None
+            if self.shop_keys is not None and isinstance(raw_rc, dict):
+                try:
+                    w_obj = decided.get('world') if isinstance(decided, dict) and isinstance(decided.get('world'), dict) else {}
+                    spot_hint = str(w_obj.get('spot') or (decided.get('spot') if isinstance(decided, dict) else '') or '')
+                    saved_key = self.shop_keys.capture(raw_rc, spot_hint=spot_hint, source='agency_turn')
+                    if saved_key:
+                        self.log.info(f"店铺 {saved_key['spot']} 的程序钥匙已存进本机 keys.json（末四位 {saved_key['tail']}，未进会话与日志）")
+                        j.event('self', f"店铺 {saved_key['spot']} 的新程序钥匙已存进本机 keys.json（末四位 {saved_key['tail']}）")
+                except Exception:  # noqa: BLE001 - 存钥匙失败不影响回合
+                    pass
             if kind == 'agency' and pin_list:
                 j.pins_seen([p['text'] for p in pin_list])   # 0.4.14（D）：当场办完的那种带进过一次就松开
             if decided:

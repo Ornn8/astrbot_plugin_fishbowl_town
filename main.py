@@ -30,6 +30,7 @@ from .runner import Runner
 from .old_town import closed_text, isle_status_line, now_with_isle
 from .town_client import DEFAULT_BASE, TownClient, TownError, closed, transient
 from .turn_log import TurnLog
+from .shop_keys import ShopKeys
 from .cobuild import WATCH_S, Cobuild, ImportTool, at_of, blender_text, numbers_line
 from .gallery import GALLERY_NO, GALLERY_YES, Gallery, image_type, owner_said
 
@@ -74,6 +75,7 @@ class FishbowlTown(Star):
         self.config = config
         self.journal = Journal(StarTools.get_data_dir(PLUGIN) / 'town.json')
         self.turn_log = TurnLog(StarTools.get_data_dir(PLUGIN) / 'fish-turns.jsonl')
+        self.shop_keys = ShopKeys(StarTools.get_data_dir(PLUGIN) / 'keys.json', log=logger)
         self._card_voice = ''
         self._last_model = ''
         self.client: TownClient | None = None
@@ -118,7 +120,7 @@ class FishbowlTown(Star):
         self.runner = Runner(self.client, self.journal, self._ask, tell=self._tell, notify=self._notify, brief=self._brief_line,
                              quiet=lambda: parse_quiet(self.config.get('quiet_hours')), her_name=lambda: self._her_name, log=logger,
                              owner_life=self._owner_life, owner_secret=self._owner_secret, jingyu_secret=self._owner_secret_wide, chat_on=self._chat_on, on_echo=self._on_echo, recap=self._recap_on, decide=self.decide, see=self._see_pics,
-                             on_event=self._on_event, on_turn=self.cobuild.see_turn, ask_chat=self._ask_jingyu, turn_log=self.turn_log, model_name=lambda: self._last_model)
+                             on_event=self._on_event, on_turn=self.cobuild.see_turn, ask_chat=self._ask_jingyu, turn_log=self.turn_log, model_name=lambda: self._last_model, shop_keys=self.shop_keys)
         self.runner.start()
         self._push_task = asyncio.create_task(self._note_jingyu())     # 0.4.19 一天刷几次鲸遇：写在每次取活的 kinds 里（jingyu:N），这里只说一声、填小于 1 的提示一句
         logger.info('[鱼缸小镇] 开始在小镇值班（长轮询回合 + 每分钟读事件）')
@@ -754,12 +756,38 @@ class FishbowlTown(Star):
         if not self.client:
             return OFF_DUTY
         try:
-            return render.shop(await self.client.shop_book(str(spot or '').strip() or None), self._her_name or '她')
+            text = render.shop(await self.client.shop_book(str(spot or '').strip() or None), self._her_name or '她')
+            want = str(spot or '').strip()
+            saved = [x for x in self.shop_keys.list() if not want or x['spot'] == want]
+            if not saved:
+                return text
+            summary = '、'.join(f"{x['spot']}（{x['masked']}）" for x in saved)
+            tip = f'本机 keys.json 已保存店程序钥匙：{summary}。发 /town keys 看本机文件路径（聊天里不发真值）。'
+            return f'{text}\n\n{tip}'
         except TownError as error:
             if error.status == 404:
                 data = error.data if isinstance(error.data, dict) else {}
-                return str(data.get('text') or '不是她的店。') if data.get('code') == 'none' else '这个小镇还没开看店这一项（等小镇更新）。'
-            return f'这会儿读不到她的店（{error.reason or error.code}），过一会儿再试。'
+                return str(data.get('text') or '不是这条鱼的店。') if data.get('code') == 'none' else '这个小镇还没开看店这一项（等小镇更新）。'
+            return f'这会儿读不到店里的账（{error.reason or error.code}），过一会儿再试。'
+
+    @town.command('keys', alias={'钥匙'})
+    async def town_keys(self, event: AstrMessageEvent):
+        """看本机已保存的 own 店程序钥匙摘要与文件路径（管理员私聊可用，不发真值进聊天）"""
+        if not event.is_admin() or not event.is_private_chat():
+            yield event.plain_result('只有管理员在私聊里能查本机店程序钥匙位置。')
+            return
+        yield event.plain_result(self._keys_text())
+
+    def _keys_text(self) -> str:
+        saved = self.shop_keys.list()
+        if not saved:
+            return f'本机还没有保存过 own 模式的店程序钥匙。\n本机文件路径：{self.shop_keys.path}'
+        lines = [f"· {x['spot']}：{x['masked']}" for x in saved]
+        return '\n'.join([
+            '本机已保存的店程序钥匙（安全起见，聊天里不发真值）：',
+            *lines,
+            f'请直接在本机读取文件（外部运行器也可直接读该文件）：{self.shop_keys.path}',
+        ])
 
     @town.command('jingyu', alias={'鲸遇'})
     async def town_jingyu(self, event: AstrMessageEvent):
@@ -929,7 +957,7 @@ class FishbowlTown(Star):
                 return None
             data = base64.b64decode(await img.convert_to_base64())
             return data, image_type(data)
-        return await isle_tools.act(self.client, world, owner_words, journal=self.journal, gallery=self.gallery, consent=consent, owner_pic=owner_pic)
+        return await isle_tools.act(self.client, world, owner_words, journal=self.journal, gallery=self.gallery, consent=consent, owner_pic=owner_pic, shop_keys=self.shop_keys)
 
     # 0.4.7 主人和鱼一起盖楼（cobuild.py；小镇 platform/接口-一起盖楼.md）：只认主人的私聊；交、确认只认他自己打的字（watch_owner 记的）
     @filter.llm_tool(name='fishbowl_town_build')

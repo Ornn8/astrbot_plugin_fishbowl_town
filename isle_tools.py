@@ -21,6 +21,7 @@ from .isle import NO_PICS_HEAD, CIRCLED, pics_of
 from .town_client import TownError
 from .journal import eta_of
 from .gallery import GALLERY_NO, GALLERY_YES, UPLOAD_MAX, image_type, is_owner_pic_ref
+from .shop_keys import scrub_shop_keys
 
 LOOK_TOPICS = ('我的', '地', '楼', '铺位', '店', '玩的', '订单', '缺的', '统计', '镇规', '怎么做', '我的店', '价', '地图', '样子', '田', '镇民')   # 0.4.9：镇民（小镇 11-24 四层镇民）；0.4.11：玩的（小镇 11-23 play.py）
 # 小镇的 TOPICS 还有「住宿」：11-23 线上查它只回「按房间住宿、出租还没开」，等岛上开了再加
@@ -264,7 +265,7 @@ GALLERY_CLOSED = '画廊还没开。什么都没扣。'
 GALLERY_HOW = '画廊、方子：查「怎么做」、verb 填「画廊」。试画先报价，主人在这里说了「画吧」再写 {"do":"gallery_confirm","quote":"报价号"}，那时才扣。拿主人发的图当参考图：ref 写「主人的图」。'
 
 
-async def act(client, world, owner_words: str = '', journal=None, sleep=asyncio.sleep, gallery=None, consent=None, owner_pic=None) -> str:
+async def act(client, world, owner_words: str = '', journal=None, sleep=asyncio.sleep, gallery=None, consent=None, owner_pic=None, shop_keys=None) -> str:
     """在岛上做一件事：岛上回的那句话原样给她，框上「照实告诉主人」。连不上 / 岛没答上来：同一个 ref 再发一次（岛上只办一次）。
     0.4.15 画廊：gallery = gallery.Gallery；consent(since) -> {'why'} | {'words'}（cobuild 那一套：主人私聊、报价以后、他亲手打的、像点头）；
     owner_pic() -> (字节, 类型) | None（主人 30 分钟内在私聊里发的最后一张图）。"""
@@ -308,7 +309,7 @@ async def act(client, world, owner_words: str = '', journal=None, sleep=asyncio.
             if k == 0 and _retryable(error):                 # 不知道岛上收没收到：同一个 ref 再发一次
                 await sleep(min(5.0, float(error.retry_after or 0)) or RETRY_S)
                 continue
-            why = tool_words(isle_fail(error))
+            why = scrub_shop_keys(tool_words(isle_fail(error)))
             if why != NOT_YET:
                 note(f'你在聊天里想在岛上{what}，没办成：{clip(why, 60)}')
             body = error.data if isinstance(error.data, dict) else {}
@@ -319,8 +320,14 @@ async def act(client, world, owner_words: str = '', journal=None, sleep=asyncio.
         break
     if not isinstance(r, dict):
         return local_fail(f'岛上没回话，不知道办没办成：先用 fishbowl_isle_look 查「我的」看一眼。{HONEST}', 'TOWN_NO_ANSWER')
+    saved_key = None
+    if shop_keys is not None:
+        try:
+            saved_key = shop_keys.capture(r, spot_hint=str(w2.get('spot') or ''), source=f'isle_act:{verb}')
+        except Exception:  # noqa: BLE001 - 存钥匙失败不影响回执
+            saved_key = None
     ok = r.get('ok') is not False
-    said = clip(tool_words(strip_photo_promo(r.get('text') or r.get('reason') or ('办了' if ok else '没办成')) or ('办了' if ok else '没办成')), TEXT_MAX)
+    said = clip(scrub_shop_keys(tool_words(strip_photo_promo(r.get('text') or r.get('reason') or ('办了' if ok else '没办成')) or ('办了' if ok else '没办成'))), TEXT_MAX)
     tail = receipt_tail(r.get('receipt'), ok=ok, code=r.get('code'))
     src = note(f"你在聊天里{'' if ok else '想'}在岛上{what}{'' if ok else '，没成'}：{clip(said, 80)}{f'（主人说：「{clip(words, 40)}」）' if words else ''}")
     # 0.4.14（D）：办成的钉进接下来的小镇回合（主人在场定的，那边别改它）；要走的到了就松开，当场办完的带进一个回合就松开
@@ -330,14 +337,18 @@ async def act(client, world, owner_words: str = '', journal=None, sleep=asyncio.
         except Exception:  # noqa: BLE001 只是记一笔
             pass
     queued = ok and r.get('code') == 'queued'   # 0.4.13：远处下单先出发，到了才办（小镇 auto-transit 11-24），这会儿还没办完
-    # 0.4.15 画廊试画报价：插件记下报价号，她写 gallery_confirm 时拿来核对主人的话
+    # 0.4.15 画廊试画报价：插件记下报价号，写 gallery_confirm 时拿来核对主人的话
     q = gallery.quoted(r) if gallery is not None and r.get('code') == 'quoted' else None
     if q:
         coin = f"，{q['coin']} 鲸币" if q.get('coin') else ''
         return (f"岛上回你的：「{said}」\n只报了价，还没扣：报价号 {q['quote']}{coin}。把价告诉主人；他在这里说了「画吧」，"
                 f'再写 {{"do":"gallery_confirm","quote":"{q["quote"]}"}}，那时才扣（2 小时内有效）。他不说就不用管。{HONEST}\n{tail}')
     head = '还没办完：出发了，到了照办，办好了小镇下一回合告诉你' if queued else '办成了' if ok else f"没办成（{clip(r.get('code') or '没说', 24)}）"
-    return f"{_with_hint(f'岛上回你的：「{said}」')}\n{head}。{HONEST}\n{tail}"
+    key_line = ''
+    if saved_key:
+        who_spot = f"店铺 {saved_key['spot']}" if saved_key['spot'] != '_unknown' else '这家店'
+        key_line = f"\n（{who_spot}的新程序钥匙已自动存进本机 keys.json，未放进聊天记录与日志；请主人发 /town keys 查看本机文件路径，外部运行器也可直接读该文件。）"
+    return f"{_with_hint(f'岛上回你的：「{said}」')}\n{head}。{HONEST}{key_line}\n{tail}"
 
 
 def _note(journal, t) -> str:
