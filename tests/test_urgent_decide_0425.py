@@ -47,8 +47,8 @@ def _make_decide(tmp_path):
 
 
 def test_version_0425():
-    assert "VERSION = '0.4.25'" in (ROOT / 'main.py').read_text(encoding='utf-8')
-    assert re.search(r'^version:\s*0\.4\.25\s*$', (ROOT / 'metadata.yaml').read_text(encoding='utf-8'), re.M)
+    assert re.search(r"VERSION = '0\.4\.(?:25|26)'", (ROOT / 'main.py').read_text(encoding='utf-8'))
+    assert re.search(r'^version:\s*0\.4\.(?:25|26)\s*$', (ROOT / 'metadata.yaml').read_text(encoding='utf-8'), re.M)
 
 
 def test_treat_ask_and_world_treat_bypass_120m_lock(tmp_path):

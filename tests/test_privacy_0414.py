@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT.parent))
 from astrbot_plugin_fishbowl_town.bridge import echo_index, scrub_life, text_hits  # noqa: E402
 from astrbot_plugin_fishbowl_town.chat_decide import NOTE_ASKING, PLAN_MARK, ChatDecide, ask_payload  # noqa: E402
 from astrbot_plugin_fishbowl_town.journal import Journal  # noqa: E402
+from astrbot_plugin_fishbowl_town.prompts import OWNER_CHATTED_LINE  # noqa: E402
 from astrbot_plugin_fishbowl_town.runner import Runner  # noqa: E402
 
 RAW = '我QQ是 123456789，邮箱 a.b@qq.com，找 @小王 拿 6222 0000 1111 的卡，明天要去医院复查'
@@ -99,9 +100,9 @@ def test_0414_privacy_2_chat_off_the_ask_and_the_town_turn_carry_none_of_it(tmp_
     text, ctx = ask_payload('问你', HISTORY, on=False, rules='串门少说两句')
     assert ctx == [] and '「串门少说两句」' in text and '医院' not in text and 'QQ' not in text
     assert ask_payload('问你', HISTORY, on=False) == ('问你', [])
-    # on: the last 40 user/assistant messages, same as before
+    # 0.4.26：无论开关开或关，ask_payload 都不带主人私聊历史（contexts=[]）；开且有历史时仅附一句不含原话的状态
     text, ctx = ask_payload('问你', json.dumps(HISTORY * 30, ensure_ascii=False), on=True, rules='串门少说两句')
-    assert len(ctx) == 40 and all(m['role'] in ('user', 'assistant') for m in ctx) and '「串门少说两句」' in text
+    assert ctx == [] and OWNER_CHATTED_LINE in text and '「串门少说两句」' in text and '医院' not in text and 'QQ' not in text
     # off while he is talking: not tucked under his message (that is deciding inside your chat), asked on its own instead
     d, _, asked = decide(tmp_path / 'a', idle=20, chat_on=lambda: False)
 
@@ -124,9 +125,10 @@ def test_0414_privacy_2_chat_off_the_ask_and_the_town_turn_carry_none_of_it(tmp_
     seen, _, echoes = run_game(tmp_path / 'c', owner_life=lambda: [], owner_secret=lambda: LINES)
     assert seen and all('【你和主人最近的事】' not in p and '医院' not in p for p in seen)
     assert echoes == []
-    # on -> the scrubbed lines ride in
+    # 0.4.26 on -> 仅带一句不含原话的状态，绝不带主人私聊原话与具体事实
     seen, _, _ = run_game(tmp_path / 'd', owner_life=lambda: scrub_life(LINES), owner_secret=lambda: LINES)
-    assert any('【你和主人最近的事】' in p and '明天要去医院复查' in p and '123456789' not in p for p in seen)
+    assert any(OWNER_CHATTED_LINE in p for p in seen)
+    assert all('【你和主人最近的事】' not in p and '明天要去医院复查' not in p and '123456789' not in p for p in seen)
 
 
 def test_0414_privacy_3_the_echo_check_compares_with_the_raw_words(tmp_path):

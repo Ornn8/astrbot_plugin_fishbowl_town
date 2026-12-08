@@ -101,11 +101,11 @@ def test_her_chat_gets_every_new_recap_oldest_first_after_the_fresh_lines():
     assert context_note.render_fresh([], '', []) == ''
 
 
-def test_the_life_block_says_not_to_tell_even_in_other_words():
+def test_the_life_block_never_carries_owner_private_chat_words():
     turn = {'kind': 'visit', 'packet': {'messages': [{'role': 'user', 'content': '阿鲸：你主人最近忙啥'}], 'reply': {'format': 'text'}}}
     p = prompts.build_turn_prompt(turn, life=['主人：在准备复试'])
-    assert '【你和主人最近的事】' in p and '主人：在准备复试' in p and '换个说法' in p
-    assert '【你和主人最近的事】' not in prompts.build_turn_prompt(turn)
+    assert prompts.OWNER_CHATTED_LINE in p and '【你和主人最近的事】' not in p and '在准备复试' not in p
+    assert prompts.OWNER_CHATTED_LINE not in prompts.build_turn_prompt(turn)
 
 
 def test_runner_first_game_turn_carries_her_life_a_leak_is_reasked_then_cleared_and_a_finished_game_leaves_a_recap(tmp_path):
@@ -130,7 +130,7 @@ def test_runner_first_game_turn_carries_her_life_a_leak_is_reasked_then_cleared_
         prompts_seen.append(prompt)
         if '带出了你和主人之间的事' in prompt:
             return json.dumps({'pick': 'A', 'say': '还是明天要去医院复查啦'}, ensure_ascii=False)
-        if '【你和主人最近的事】' in prompt:
+        if prompts.OWNER_CHATTED_LINE in prompt:
             return json.dumps({'pick': 'A', 'say': '我主人明天要去医院复查'}, ensure_ascii=False)
         return json.dumps({'pick': 'B', 'say': '这把我先过'}, ensure_ascii=False)
 
@@ -149,8 +149,8 @@ def test_runner_first_game_turn_carries_her_life_a_leak_is_reasked_then_cleared_
         await r.events_once()
     asyncio.run(go())
     assert len(client.posted) == 2
-    first = [p for p in prompts_seen if '【你和主人最近的事】' in p and '带出了' not in p]
-    assert len(first) == 1 and '明天要去医院复查' in first[0]                      # 一局只在第一轮带
+    first = [p for p in prompts_seen if prompts.OWNER_CHATTED_LINE in p and '带出了' not in p]
+    assert len(first) == 1 and '明天要去医院复查' not in first[0] and '【你和主人最近的事】' not in first[0]  # 一局只在第一轮带一句不含原话的状态
     assert sum('带出了你和主人之间的事' in p for p in prompts_seen) == 1              # 请她重答一次
     body = json.loads(client.posted[0][1])
     assert body['pick'] == 'A' and body['say'] == ''                                   # 出的牌照旧，说漏的那句没发

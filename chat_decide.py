@@ -26,6 +26,7 @@ from astrbot.api import logger
 from .isle import stops_of, stops_text
 from .journal import WAKE, has_treat_ask, wish_receipt
 from .old_town import isle_lines
+from .prompts import OWNER_CHATTED_LINE
 
 WAIT_MIN = 8
 SITUATION_MAX = 1600
@@ -243,19 +244,21 @@ ASK_CONTEXT_N = 40
 
 
 def ask_payload(prompt: str, history, *, on: bool, rules: str = '') -> tuple:
-    """「主聊天拿主意」那一问交给模型的（prompt, contexts）。人设由 main 另给（system_prompt）。
-    on = 「你们的聊天带进小镇」开着、又不在说漏三次的停用期：带这段对话最近 40 条（和以前一样）。
-    0.4.14（协调 11-25）：关着就一条对话都不带，只有人设 + 她留的守则——主人关了就是不想让最近的聊天影响她在小镇的事，和 DSH 插件一样
-    （DSH 那一问在插件自己的会话里问，本来就不带主聊天）。守则两种都带：这一问每次是新的一问，前面没有小镇回合带过的守则。"""
+    """0.4.26（12-09 隐私修复）：后台拿主意不再把主人私聊对话历史（contexts）塞进小镇规划模型，避免私聊原话经打算流向碰面回合；
+    on 且近期有对话记录时仅附一句不含原话的状态，不增 token。"""
     t = str(rules or '').strip()
-    text = f'{prompt}\n\n你给自己留的岛上守则（岛上的事照它来）：「{t}」' if t else prompt
-    if not on:
-        return text, []
-    try:
-        h = history if isinstance(history, list) else json.loads(history or '[]')
-    except (TypeError, ValueError):
-        h = []
-    return text, [m for m in h if isinstance(m, dict) and m.get('role') in ('user', 'assistant') and isinstance(m.get('content'), (str, list))][-ASK_CONTEXT_N:]
+    parts = [prompt]
+    if on:
+        try:
+            h = history if isinstance(history, list) else json.loads(history or '[]')
+        except (TypeError, ValueError):
+            h = []
+        has_recent = any(isinstance(m, dict) and m.get('role') in ('user', 'assistant') and isinstance(m.get('content'), (str, list)) for m in h)
+        if has_recent:
+            parts.append(OWNER_CHATTED_LINE)
+    if t:
+        parts.append(f'你给自己留的岛上守则（岛上的事照它来）：「{t}」')
+    return '\n\n'.join(parts), []
 
 
 class ChatDecide:

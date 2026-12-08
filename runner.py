@@ -19,7 +19,9 @@ from .isle import (Isle, PicsRefused, build_too_long_followup, code_limit_of, co
 from .journal import cant_why, play_of
 from .jingyu import (build_jingyu_again, build_jingyu_hold_again, build_jingyu_prompt, is_jingyu, jingyu_within_s, names_in_turn, read_jingyu,
                      summary_line)
-from .prompts import build_correction, build_hold_correction, build_turn_prompt, hold_check, to_answer
+from .prompts import (
+    OWNER_CHATTED_LINE, build_correction, build_hold_correction, build_turn_prompt, hold_check, to_answer,
+)
 from .town_client import TownError, transient
 from .turn_log import extract_spoken, scene_of_turn, turn_context_of
 
@@ -218,9 +220,9 @@ class Runner:
             if life:
                 ref = str((turn.get('packet') or {}).get('ref') or '')
                 if kind in ('agency', 'visit'):
-                    mind['life'] = life
+                    mind['life'] = [OWNER_CHATTED_LINE]
                 elif kind == 'game' and ref and ref not in self.life_refs:
-                    mind['life'] = life
+                    mind['life'] = [OWNER_CHATTED_LINE]
                     self.life_refs[ref] = self.now()
                     if len(self.life_refs) > 200:
                         self.life_refs.pop(next(iter(self.life_refs)))
@@ -480,19 +482,9 @@ class Runner:
         self.stats['last_turn_at'] = self.now()
         self.log.info(f"建模回合 {tid} 已交（{'她这次不盖' if r.get('skip') else str(r['shapes']) + ' 个形状，' + str(r['chars']) + ' 字'}）")
 
-    # --- 0.4.19 鲸遇回合（jingyu.py） ---------------------------------------------------------------------------------------
+    # --- 0.4.19 / 0.4.26 鲸遇回合（jingyu.py） -----------------------------------------------------------------------------
     async def _ask_jingyu(self, prompt: str, timeout: float) -> tuple[str, str]:
-        """问她一次 -> (回答, 'chat' = 带着主聊天的对话问的 | 'own' = 只带人设问的)。有 ask_chat（main._ask_jingyu：带主聊天最近的对话、不发给主人、不写进对话）就先用它；
-        没绑私聊（回 None）、它出错、或没给，就用小镇那一问（只有人设）。"""
-        if self.ask_chat is not None:
-            try:
-                got = await asyncio.wait_for(self.ask_chat(prompt), timeout=max(1.0, timeout))
-                if got:
-                    return got, 'chat' if self.chat_on is None or self.chat_on() else 'own'
-            except (asyncio.TimeoutError, asyncio.CancelledError):
-                raise
-            except Exception as error:  # noqa: BLE001 - 带对话的那一问没问成：这一次只带人设再问（时间不够就让外面的超时接住）
-                self.log.debug(f'鲸遇回合带对话的那一问出错：{error!r}')
+        """0.4.26（12-09 隐私修复）：鲸遇面向其他鱼（动态/评论/私信/打招呼），不再带入主人主聊天历史，一律走只带人设的小镇独立提问。"""
         return await self._ask(prompt, timeout), 'own'
 
     async def _secret_for(self, turn: dict):
@@ -511,8 +503,8 @@ class Runner:
         rules = {'text': j.rules(), 'hold': j.holds()}
         names = names_in_turn(turn)
         secret = await self._secret_for(turn)
-        where = 'chat' if self.ask_chat is not None and (self.chat_on is None or self.chat_on()) else 'own'     # 带着主聊天的对话问她，还是只带人设
-        prompt = build_jingyu_prompt(turn, seconds_left=int(self.left(turn, received)), where=where, rules=rules)
+        life = [OWNER_CHATTED_LINE] if await self._life() else []
+        prompt = build_jingyu_prompt(turn, seconds_left=int(self.left(turn, received)), where='own', rules=rules, life=life)
         raw, how = await self._ask_jingyu(prompt, self.left(turn, received))
         r = read_jingyu(turn, raw)
         if r['answer'] is None and self.left(turn, received) >= RETRY_MIN:

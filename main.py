@@ -44,7 +44,7 @@ try:
 except ImportError:  # 旧版本：AstrBot 也收 {'type': 'text', 'text': ...}
     TextPart = None
 
-VERSION = '0.4.25'
+VERSION = '0.4.26'
 PLUGIN = 'astrbot_plugin_fishbowl_town'
 VERDICT_ZH = {'yes': '同意', 'no': '不同意', 'not_now': '先不急'}
 OFF_DUTY = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着）。要去小镇，请主人到 AstrBot 插件配置「鱼缸小镇」里打开。'
@@ -343,10 +343,9 @@ class FishbowlTown(Star):
         return text or None
 
     async def _ask_jingyu(self, prompt: str) -> str | None:
-        """0.4.19 鲸遇回合（主人 11-30：在主聊天的上下文里问她，但这一来一回不发给主人、不展示）：和 0.4.1 的「主人不在时那一问」同一条路——
-        llm_generate 带你们对话最近 40 条（「你们的聊天带进小镇」关着或停用期一条都不带），她的人设和模型；llm_generate 不碰对话记录、
-        这里也不 send_message，所以主人的聊天里什么都不多。没绑私聊回 None（runner 改用只带人设的小镇那一问）。"""
-        return await self._ask_main(prompt, rules='')
+        """0.4.26（12-09 隐私修复）：鲸遇面向其他鱼，不再携带主人主聊天历史，直接走仅带人设的独立提问。"""
+        text = (await self._ask(prompt)).strip()
+        return text or None
 
     # --- 0.4.19 一天刷几次鲸遇（主人 11-30：默认 10，下限 1，不设上限）：告诉小镇；0 或负数按 1 并提示 ----------------------------------------
     def _jingyu_per_day(self) -> tuple[int, str]:

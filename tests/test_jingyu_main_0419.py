@@ -78,30 +78,31 @@ def run(c):
     return asyncio.new_event_loop().run_until_complete(c)
 
 
-def test_the_hidden_ask_carries_the_chat_sends_nothing_and_leaves_the_conversation_alone(tmp_path):
+def test_the_hidden_ask_never_carries_chat_history_sends_nothing_and_leaves_conversation_alone(tmp_path):
     t, asked, sent, conv = make(tmp_path)
     t.journal.set_rules('别跟谁较劲')
     before = conv.history
     assert run(t._ask_jingyu('PROMPT')) == ANSWER
     kw = asked[0]
-    assert kw['prompt'] == 'PROMPT', "her rules are in the jingyu prompt already: not added a second time"
-    assert [m['content'] for m in kw['contexts']] == ['今天好累', '早点睡', '我周五要去医院复查', '我陪你'] and kw['system_prompt'] == '我是小圆子'
-    assert sent == [] and conv.history == before, 'nothing was sent to him and the history is untouched'
-    run(t._ask_main('另一问'))                                         # the away question as before: it adds her rules
-    assert asked[1]['prompt'].endswith('「别跟谁较劲」')
+    assert kw['prompt'] == 'PROMPT' and 'contexts' not in kw and kw['system_prompt'] == '我是小圆子'
+    assert sent == [] and conv.history == before, 'nothing was sent and the history is untouched'
+    run(t._ask_main('另一问'))
+    assert asked[1]['contexts'] == [] and '医院' not in asked[1]['prompt'] and '今天好累' not in asked[1]['prompt']
+    assert '你主人刚才跟你聊过。' in asked[1]['prompt'] and asked[1]['prompt'].endswith('「别跟谁较劲」')
 
 
-def test_with_his_switch_off_nothing_of_the_chat_goes_and_without_a_bound_chat_it_is_none(tmp_path):
+def test_with_his_switch_off_nothing_of_the_chat_goes_and_without_a_bound_chat_ask_main_is_none(tmp_path):
     t, asked, sent, _c = make(tmp_path / 'a', cfg={'bridge_chat': False})
-    assert run(t._ask_jingyu('PROMPT')) == ANSWER and asked[0]['contexts'] == [] and sent == []
+    assert run(t._ask_jingyu('PROMPT')) == ANSWER and asked[0].get('contexts', []) == [] and sent == []
     assert run(t._owner_secret_wide()) == []
     t, asked, sent, _c = make(tmp_path / 'b', umo='')
-    assert run(t._ask_jingyu('PROMPT')) is None and asked == [] and sent == []
+    assert run(t._ask_main('PROMPT')) is None and asked == [] and sent == []
+    assert run(t._ask_jingyu('PROMPT')) == ANSWER and asked[0].get('contexts', []) == [] and sent == []
     t, asked, _s, _c = make(tmp_path / 'c')
-    t.journal.s['echo_off_until'] = time.time() + 3600                       # 「说漏三次」停用期：一条对话都不带
-    run(t._ask_jingyu('PROMPT'))
-    assert asked[0]['contexts'] == []
-    wide = run(t._owner_secret_wide())                                       # …但回声检查照样比
+    t.journal.s['echo_off_until'] = time.time() + 3600
+    run(t._ask_main('PROMPT'))
+    assert asked[0]['contexts'] == [] and '你主人刚才跟你聊过。' not in asked[0]['prompt']
+    wide = run(t._owner_secret_wide())
     assert wide == ['主人：今天好累', '你：早点睡', '主人：我周五要去医院复查', '你：我陪你']
 
 

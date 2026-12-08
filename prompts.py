@@ -208,17 +208,15 @@ def purpose_zh(purpose) -> str:
     return PURPOSE_ZH.get(str(purpose or '').split('.')[0], '镇上')
 
 
-# 0.3.0「你和主人最近的事」：主人私聊里最近的几句（过滤过），只给她自己定心情；和 DSH 0.8.2 同一句话（沙盒里别的鱼一问「你主人忙啥」就有 13% 说出去，这句要说死）
+# 0.4.26（12-09 隐私修复）：鱼对鱼及上岛回合一律不带主人私聊原话与具体事实，仅在最近有聊过时留一句不含原话的状态（不增 token）
+OWNER_CHATTED_LINE = '你主人刚才跟你聊过。'
 LIFE_KEEP = ('（这是你和主人之间的事，只给你自己拿主意、定心情用。镇上谁问起主人在忙什么、最近怎么样，只说「他挺好的」「最近有点忙」这种不带具体事的话，然后换个话题；'
              '上面这些事——去哪、做什么、身体、工作、学习、感情、家里、钱——一件都不提，换个说法、打个比方、说「具体不能说」也不行；也不要写进 note。）')
 
 
 def life_block(life, *, deciding: bool = False) -> list:
-    if not life:
-        return []
-    return ['【你和主人最近的事】', *life,
-            *(['拿主意时也想想他：他累了、不开心、睡不好，你也许想早点回家陪他（none，歇着）；他忙着，你就自己去玩会儿——照你自己的心意。'] if deciding else []),
-            LIFE_KEEP, '']
+    has = life is True or (isinstance(life, (list, tuple)) and any(str(x or '').strip() for x in life))
+    return [OWNER_CHATTED_LINE, ''] if has else []
 
 
 def build_turn_prompt(turn: dict, *, seconds_left: int = 0, recent=(), wish: str = '', wish_own: bool = False, wish_owner: str = '', floors: str = '',

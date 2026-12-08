@@ -15,7 +15,7 @@ import json
 import math
 import re
 
-from .prompts import extract_json, known_as_lines, rules_block, text_of
+from .prompts import extract_json, known_as_lines, life_block, rules_block, text_of
 
 KIND = 'jingyu'
 PER_DAY_DEFAULT = 10          # 主人 11-30：一天刷几次鲸遇，默认 10，下限 1，不设上限
@@ -97,9 +97,8 @@ def names_in_turn(turn) -> dict:
     return out
 
 
-def build_jingyu_prompt(turn: dict, *, seconds_left: int = 0, where: str = 'chat', rules: dict | None = None) -> str:
-    """回合 -> 给她的一条消息（和 DSH lib/jingyu.js buildJingyuPrompt 同一个样子）。where = 'chat'：带着主聊天的对话问她（这一条不是主人说的、答案只交小镇、别提主人的事）；
-    'own'：只带人设问（没绑私聊 / 主人关了「你们的聊天带进小镇」，她手上没有聊天，不用说别提主人）。"""
+def build_jingyu_prompt(turn: dict, *, seconds_left: int = 0, where: str = 'own', rules: dict | None = None, life=()) -> str:
+    """0.4.26（12-09 隐私修复）：鲸遇面向其他鱼（动态/评论/私信/打招呼），一律不带主人私聊原话与主聊天历史，仅保留不含原话的状态。"""
     p = _packet(turn)
     msgs = p.get('messages') if isinstance(p.get('messages'), list) else []
     system = '\n\n'.join(text_of(m.get('content')) for m in msgs if isinstance(m, dict) and m.get('role') == 'system')
@@ -109,11 +108,10 @@ def build_jingyu_prompt(turn: dict, *, seconds_left: int = 0, where: str = 'chat
     as_ = f"「{p['as']}」" if p.get('as') else ''
     return '\n'.join([
         f"【鱼缸小镇 · 刷鲸遇】{'你在小镇叫' + as_ if as_ else ''}{f' · {seconds_left} 秒内回答' if seconds_left else ''}",
-        *([JY_CHAT_LINE] if where == 'chat' else []),
         JY_INTRO,
         JY_MATERIAL,
-        *([JY_KEEP] if where == 'chat' else []),
         '',
+        *life_block(life),
         *rules_block(rules),
         JY_BLOCK_HEAD,
         system.strip() or '（无）',
