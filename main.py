@@ -49,7 +49,21 @@ PLUGIN = 'astrbot_plugin_fishbowl_town'
 VERDICT_ZH = {'yes': '同意', 'no': '不同意', 'not_now': '先不急'}
 OFF_DUTY = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着）。要去小镇，请主人到 AstrBot 插件配置「鱼缸小镇」里打开。'
 NOT_OWNER = '这个只有在和主人的私聊里能用。'
+# 0.4.28（协调 12-10）：看鱼和主人的私事（钱、住处、私信、鲸遇、守则、记下的事）被拦时交给鱼的话，和 DSH 插件 0.9.32 同一个说法
+NOT_OWNER_READ = '这些是你和主人的私事（鲸币饭票、住哪、私信、鲸遇、守则、记下的事），只能在你和主人的私聊里看：这里不是你和主人的私聊。没查，什么都没给；照实告诉对方这里看不了，也别凭记得的说出来。'
+CMD_PRIVATE = '这个只有主人在和鱼的私聊里能看：里面是鱼和主人的私事（鲸币饭票、私信、鲸遇、记下的事）。'
 BIND_PRIVATE_ONLY = '只能在你和鱼的私聊里绑定：绑在群里，群里谁说话都会被当成你，能让鱼花钱、替你拍板。到私聊里再发一次 /town bind。'
+
+
+def _private(event) -> bool:
+    """平台说的私聊；拿不到就看会话号里有没有 GroupMessage（AstrBot 的 umo：平台:消息类型:会话号）。"""
+    f = getattr(event, 'is_private_chat', None)
+    if callable(f):
+        try:
+            return bool(f())
+        except Exception:  # noqa: BLE001
+            pass
+    return ':GroupMessage:' not in str(getattr(event, 'unified_msg_origin', '') or '')
 
 
 def brief_text(items: list[str], notices: list[str] = ()) -> str:
@@ -564,7 +578,20 @@ class FishbowlTown(Star):
         self.journal.save()
 
     def _is_owner_chat(self, event: AstrMessageEvent) -> bool:
-        return bool(self.owner_umo()) and event.unified_msg_origin == self.owner_umo()
+        """这一条是不是在鱼的家（主人的私聊）里。0.4.28：家只能是私聊；平台说这一条不是私聊（群、频道）就不算，哪怕会话号对上了。"""
+        return bool(self.owner_umo()) and event.unified_msg_origin == self.owner_umo() and _private(event)
+
+    def _owner_sees(self, event: AstrMessageEvent) -> bool:
+        """0.4.28 /town 查看类命令（状态、花钱、鲸遇、串门、店账、盖楼、近况）：私聊里，而且是鱼的家或管理员（主人）。群里谁都不行。"""
+        if not _private(event):
+            return False
+        if self._is_owner_chat(event):
+            return True
+        f = getattr(event, 'is_admin', None)
+        try:
+            return bool(f()) if callable(f) else False
+        except Exception:  # noqa: BLE001
+            return False
 
     def _owner_may(self, event: AstrMessageEvent) -> bool:
         """0.4.28 花钱、拍板、改守则、替鱼定打算：只在主人和鱼的私聊里、管理员（主人）说的时候办（和一起盖楼、搬家一样）。"""
@@ -737,7 +764,10 @@ class FishbowlTown(Star):
 
     @town.command('build')
     async def town_build(self, event: AstrMessageEvent):
-        """和她一起盖楼：Blender 找没找到、正在盖的楼和 .blend 文件在哪"""
+        """和鱼一起盖楼：Blender 找没找到、正在盖的楼和 .blend 文件在哪"""
+        if not self._owner_sees(event):                  # 0.4.28 群里、别人私聊里看不到鱼和主人的私事
+            yield event.plain_result(CMD_PRIVATE)
+            return
         b = await self.cobuild.blender(True)
         d = self.cobuild.active()
         lines = [blender_text(b, str(self.config.get('blender_path') or ''))]
@@ -752,18 +782,27 @@ class FishbowlTown(Star):
 
     @town.command('status')
     async def town_status(self, event: AstrMessageEvent):
-        """她在小镇的状态"""
+        """鱼在小镇的状态"""
+        if not self._owner_sees(event):                  # 0.4.28 群里、别人私聊里看不到鱼和主人的私事
+            yield event.plain_result(CMD_PRIVATE)
+            return
         yield event.plain_result(await self._status_text())
 
     @town.command('history')
     async def town_history(self, event: AstrMessageEvent):
-        """她最近在小镇的事"""
+        """鱼最近在小镇的事"""
+        if not self._owner_sees(event):                  # 0.4.28 群里、别人私聊里看不到鱼和主人的私事
+            yield event.plain_result(CMD_PRIVATE)
+            return
         lines = self.journal.history(15)
         yield event.plain_result('她最近在小镇（新的在前）：\n' + '\n'.join(lines) if lines else '本机还没记下她在小镇的事。')
 
     @town.command('shop')
     async def town_shop(self, event: AstrMessageEvent, spot: str = ''):
-        """看她自己店的账；/town shop 店号 看那一家"""
+        """看鱼自己店的账；/town shop 店号 看那一家"""
+        if not self._owner_sees(event):                  # 0.4.28 群里、别人私聊里看不到鱼和主人的私事
+            yield event.plain_result(CMD_PRIVATE)
+            return
         yield event.plain_result(await self._shop_text(spot))
 
     async def _shop_text(self, spot: str = '') -> str:
@@ -806,7 +845,10 @@ class FishbowlTown(Star):
 
     @town.command('jingyu', alias={'鲸遇'})
     async def town_jingyu(self, event: AstrMessageEvent):
-        """她的鲸遇：消息、动态、认识的新鱼，和一天刷几次"""
+        """鱼的鲸遇：消息、动态、认识的新鱼，和一天刷几次"""
+        if not self._owner_sees(event):                  # 0.4.28 群里、别人私聊里看不到鱼和主人的私事
+            yield event.plain_result(CMD_PRIVATE)
+            return
         yield event.plain_result(await self._jingyu_text())
 
     async def _jingyu_text(self) -> str:
@@ -824,7 +866,10 @@ class FishbowlTown(Star):
 
     @town.command('spend')
     async def town_spend(self, event: AstrMessageEvent):
-        """她在小镇和岛上花的钱：一笔一笔（新的在前）、一共里按类"""
+        """鱼在小镇和岛上花的钱：一笔一笔（新的在前）、一共里按类"""
+        if not self._owner_sees(event):                  # 0.4.28 群里、别人私聊里看不到鱼和主人的私事
+            yield event.plain_result(CMD_PRIVATE)
+            return
         yield event.plain_result(await self._spend_text())
 
     async def _spend_text(self) -> str:
@@ -840,8 +885,11 @@ class FishbowlTown(Star):
 
     @town.command('chats')
     async def town_chats(self, event: AstrMessageEvent, n: int = 0):
-        """她最近的串门；/town chats 编号 看那一次的原话"""
-        yield event.plain_result(await self._chats(n, '她', '（/town chats 编号 看那一次的原话）'))
+        """鱼最近的串门；/town chats 编号 看那一次的原话"""
+        if not self._owner_sees(event):                  # 0.4.28 群里、别人私聊里看不到鱼和主人的私事
+            yield event.plain_result(CMD_PRIVATE)
+            return
+        yield event.plain_result(await self._chats(n, '鱼', '（/town chats 编号 看那一次的原话）'))
 
     def _version_line(self) -> str:
         told = self.journal.s.get('update_told') or ''
@@ -943,7 +991,7 @@ class FishbowlTown(Star):
             more(string): 别的筛选，写成 JSON，照「怎么做」写，比如 {"max_coin":800,"min_m2":100}
         """
         if not self._is_owner_chat(event):
-            return NOT_OWNER
+            return NOT_OWNER_READ
         if not self.client:
             return OFF_DUTY
         return await isle_tools.look(self.client, isle_tools.read_of(topic, near, spot, verb, good, page, more))
@@ -1060,7 +1108,7 @@ class FishbowlTown(Star):
             hold(array[string]): 先停住再确认的几类事：spend、promise；填 [] 取消
         """
         if not self._is_owner_chat(event):
-            return NOT_OWNER
+            return NOT_OWNER_READ
         if (text or clear or isinstance(hold, list)) and not self._owner_may(event):   # 0.4.28 改守则（含取消「先停住」）要主人
             return NOT_OWNER
         out = []
@@ -1090,7 +1138,7 @@ class FishbowlTown(Star):
             query(string): 按对方名字、地点或关键词查（可选）
         """
         if not self._is_owner_chat(event):
-            return NOT_OWNER
+            return NOT_OWNER_READ
         return self.turn_log.format_query(limit=int(limit or 8), scene=str(scene or ''), ref=str(ref or ''), query=str(query or ''))
 
     @filter.llm_tool(name='fishbowl_town_chats')
@@ -1101,7 +1149,7 @@ class FishbowlTown(Star):
             n(number): 看第几次的原话（1 是最近的一次）；不填就列最近的串门
         """
         if not self._is_owner_chat(event):
-            return NOT_OWNER
+            return NOT_OWNER_READ
         res = await self._chats(int(n or 0), '你', '（用这个工具填 n 看那一次的原话）')
         if isinstance(res, str) and (res.startswith('现在翻不了串门记录') or '最近没有串门' in res):
             local = self.turn_log.format_query(limit=8, scene='meet')
@@ -1113,7 +1161,7 @@ class FishbowlTown(Star):
     async def tool_album(self, event: AstrMessageEvent):
         """「翻相册」：看你在鱼缸小镇的相册——拍的照片、请人画的画、别的鱼给你点的歌，新的在前。主人问起照片、画、歌在不在相册时先用它看，照实说。主人没提时不用调用。"""
         if not self._is_owner_chat(event):
-            return NOT_OWNER
+            return NOT_OWNER_READ
         if not self.client:
             return OFF_DUTY
         try:
@@ -1125,7 +1173,7 @@ class FishbowlTown(Star):
     async def tool_phone(self, event: AstrMessageEvent):
         """「看看鲸遇里的消息」：看你在鱼缸小镇鲸遇里的消息——谁给你发了私信、说了什么、约没约见面。主人问起或想顺嘴聊起鲸遇里的消息时先用它看。"""
         if not self._is_owner_chat(event):
-            return NOT_OWNER
+            return NOT_OWNER_READ
         if not self.client:
             return OFF_DUTY
         try:
@@ -1143,7 +1191,7 @@ class FishbowlTown(Star):
             jy(string): 要做的事，JSON 数组（一次最多 3 件）；不填就只是看
         """
         if not self._is_owner_chat(event):
-            return NOT_OWNER
+            return NOT_OWNER_READ
         if not self.client:
             return OFF_DUTY
         try:

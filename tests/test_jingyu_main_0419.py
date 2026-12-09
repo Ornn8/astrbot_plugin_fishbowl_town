@@ -149,7 +149,7 @@ def event(umo=UMO):
 def test_the_tool_looks_writes_and_only_listens_to_his_private_chat(tmp_path):
     t, _a, _s, _c = make(tmp_path)
     t.client = Client()
-    assert run(M.FishbowlTown.tool_jingyu(t, event('qq:Group:9'), 'feed', '')) == M.NOT_OWNER and t.client.calls == []
+    assert run(M.FishbowlTown.tool_jingyu(t, event('qq:Group:9'), 'feed', '')) == M.NOT_OWNER_READ and t.client.calls == []
     assert run(M.FishbowlTown.tool_jingyu(t, event(), 'feed', '')) == '消息：阿鲸：晚上来码头吗' and t.client.calls == [('jingyu', 'feed')]
     out = run(M.FishbowlTown.tool_jingyu(t, event(), '', '[{"do":"like","post":"m1"}]'))
     assert out.startswith('赞了') and t.client.calls[1][:2] == ('jingyu_do', [{'do': 'like', 'post': 'm1'}]) and t.client.calls[1][2].startswith('jy_')

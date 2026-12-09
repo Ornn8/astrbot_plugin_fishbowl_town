@@ -66,8 +66,8 @@ def test_a_group_home_counts_as_unbound(tmp_path):
     assert run(M.FishbowlTown.tool_isle_act(t, g, '{"do":"fx_buy","yuan":0.2}')) == M.NOT_OWNER
     assert run(M.FishbowlTown.tool_owner(t, g, 'yes')) == M.NOT_OWNER
     assert run(M.FishbowlTown.tool_go(t, g, '去买花')) == M.NOT_OWNER
-    assert run(M.FishbowlTown.tool_rules(t, g, '', False, [])) == M.NOT_OWNER
-    assert run(M.FishbowlTown.tool_isle_look(t, g, '我的')) == M.NOT_OWNER
+    assert run(M.FishbowlTown.tool_rules(t, g, '', False, [])) == M.NOT_OWNER_READ
+    assert run(M.FishbowlTown.tool_isle_look(t, g, '我的')) == M.NOT_OWNER_READ
 
 
 def test_bind_refuses_a_group_and_works_in_his_private_chat(tmp_path):
@@ -94,3 +94,35 @@ def test_spend_decide_and_rule_changes_need_the_admin_in_the_private_home(tmp_pa
     assert run(M.FishbowlTown.tool_rules(t, other, '', False, [])) == M.NOT_OWNER
     assert run(M.FishbowlTown.tool_rules(t, other)) != M.NOT_OWNER
     assert t.journal.holds() == ['spend']
+
+
+READS = [('tool_isle_look', ('我的',)), ('tool_rules', ()), ('tool_my_log', ()), ('tool_chats', ()), ('tool_album', ()), ('tool_phone', ()), ('tool_jingyu', ())]
+COMMANDS = [('town_status', ()), ('town_history', ()), ('town_shop', ()), ('town_jingyu', ()), ('town_spend', ()), ('town_chats', ()), ('town_build', ())]
+
+
+def cmd(t, name, ev, *a):
+    async def go():
+        return [r async for r in getattr(M.FishbowlTown, name)(t, ev, *a)]
+    return run(go())
+
+
+def test_private_things_are_not_shown_outside_the_owners_private_chat(tmp_path):
+    """协调 12-10：钱、住处、私信、鲸遇、守则、记下的事，群里、别人的私聊里看也不给看（工具和 /town 查看命令都是）。"""
+    t = make(tmp_path, DM)
+    places = {'group': event(GROUP, private=False, admin=False), 'group admin': event(GROUP, private=False, admin=True),
+              'stranger DM': event('aiocqhttp:FriendMessage:20002', admin=False),
+              'home id but not private': event(DM, private=False)}
+    for where, ev in places.items():
+        for name, a in READS:
+            assert run(getattr(M.FishbowlTown, name)(t, ev, *a)) == M.NOT_OWNER_READ, (where, name)
+    for where in ('group', 'group admin', 'stranger DM', 'home id but not private'):
+        for name, a in COMMANDS:
+            assert cmd(t, name, places[where], *a) == [M.CMD_PRIVATE], (where, name)
+    owner = event(DM)
+    for name, a in READS + COMMANDS:     # 主人的私聊：过了把关（这个半成品对象缺的东西报 AttributeError = 已经往下办了）
+        try:
+            out = cmd(t, name, owner, *a) if name.startswith('town_') else run(getattr(M.FishbowlTown, name)(t, owner, *a))
+        except AttributeError:
+            continue
+        assert out not in (M.NOT_OWNER_READ, [M.CMD_PRIVATE]), name
+    assert '你' in M.NOT_OWNER_READ and '她' not in M.NOT_OWNER_READ + M.CMD_PRIVATE
