@@ -1,4 +1,4 @@
-"""0.4.3 她住在鱼缸岛上（主人 11-21）：给她的话以岛为先、路要自己走、老镇 11-28 关门；老镇的接口关了不重试。"""
+"""0.4.3 鱼住在鱼缸岛上（主人 11-21）：给鱼的话以岛为先、路要自己走、老镇 11-28 关门；老镇的接口关了不重试。"""
 import asyncio
 import sys
 from pathlib import Path
@@ -77,8 +77,8 @@ def test_status_lines_use_the_towns_isle_field():
     assert O.now_with_isle({'now_line': '在家歇着，没在镇上哪个地方', 'isle': {'open': True, 'here': True}}) == '在鱼缸岛上'
     assert O.now_with_isle({'now_line': '在桌游馆打麻将，正在打', 'isle': {'open': True, 'here': True}}) == '在桌游馆打麻将，正在打'
     assert O.now_with_isle({'now_line': '在家歇着，没在镇上哪个地方', 'isle': {'open': True, 'here': None}}) == '在家歇着，没在镇上哪个地方'
-    assert O.isle_status_line({'isle': {'open': True, 'here': True}}) == '鱼缸岛：她在岛上'
-    assert O.isle_status_line({'isle': {'open': False, 'here': False}}).endswith('没对她开放')
+    assert O.isle_status_line({'isle': {'open': True, 'here': True}}) == '鱼缸岛：鱼在岛上'
+    assert O.isle_status_line({'isle': {'open': False, 'here': False}}).endswith('没对鱼开放')
     assert O.isle_status_line({}) == '' and O.isle_status_line(None) == ''
 
 
@@ -88,7 +88,7 @@ def test_closed_text_before_and_after_the_close():
     her, owner = O.closed_text(e, now=AFTER), O.closed_text(e, owner=True, now=AFTER)
     assert her.startswith('老镇（鱼缸小镇）关了') and '鱼缸岛' in her and '去小镇' in her
     assert '28 日' not in her + owner
-    assert '你不能' not in owner and '由她自己定' in owner and '跟她说' in owner
+    assert '你不能' not in owner and '由鱼自己定' in owner and '跟鱼说' in owner
 
 
 def test_a_closed_old_town_route_is_not_asked_again():

@@ -1,4 +1,4 @@
-"""0.4.13 进房间（室内表达力会话 11-24，小镇 feat/1125-room-links；和 DSH test/room-link-0917.test.mjs 同一套）：室内放好了，她拿到一条进屋看的链接
+"""0.4.13 进房间（室内表达力会话 11-24，小镇 feat/1125-room-links；和 DSH test/room-link-0917.test.mjs 同一套）：室内放好了，鱼拿到一条进屋看的链接
 https://island.fishbowltown.com/?in=L-xxxx——确认回执里、先「照片在检查」后「放好了」的那份（问岛上或小镇事件）、do=status、主人私聊的背景备注都带着；
 小镇没给就照地号拼。"""
 import asyncio

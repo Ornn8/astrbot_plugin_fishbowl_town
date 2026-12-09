@@ -1,5 +1,5 @@
 """0.4.10 岛上的一天（小镇 isle_plan.py / isle_meet.py；和 DSH 插件 0.9.14 test/isle-plan-0914.test.mjs 同一套用例）：
-计划回合、短唤醒照小镇的那一行写，她的回答原样交；别的回合和 0.4.9 一字不差；路上碰面进「小镇经过」、不进简报；出错以后的等待加一点随机。
+计划回合、短唤醒照小镇的那一行写，鱼的回答原样交；别的回合和 0.4.9 一字不差；路上碰面进「小镇经过」、不进简报；出错以后的等待加一点随机。
 
 GOLDEN_PROMPTS / GOLDEN_POSTED 是 0.4.9（3d5561c）算出来的：golden_prompts() / golden_posted() 对着 0.4.9 的包跑一遍就是这些数。"""
 import asyncio
@@ -162,7 +162,7 @@ def run(tmp, turn, raw, role='', clock=1_800_000_000.0):
 
 
 def golden_posted(tmp) -> dict:
-    """0.4.9 交给小镇的那一串（不是计划回合）：她答 hours / next_wake / 什么都不写，照你定的去做那一步。"""
+    """0.4.9 交给小镇的那一串（不是计划回合）：鱼答 hours / next_wake / 什么都不写，照你定的去做那一步。"""
     out = {}
     raws = {'hours': '{"action":"none","plan":{"hours":2,"doing":"睡午觉"}}', 'next_wake': '{"action":"pier","next_wake":"45","note":"晒太阳"}',
             'bare': '{"action":"none"}', 'stops_on_plain': PLAN_RAW}
@@ -176,11 +176,11 @@ def golden_posted(tmp) -> dict:
     return out
 
 
-GOLDEN_PROMPTS = {  # 0.4.9（3d5561c）：golden_prompts()；0.4.13-0.4.24 历次重算；0.4.26 鱼对鱼及上岛回合 life_block 去掉主人私聊原话（仅留 OWNER_CHATTED_LINE）重算 120 个（activity 12 个保持一字不差）
+GOLDEN_PROMPTS = {  # 0.4.9（3d5561c）：golden_prompts()；0.4.13-0.4.24 历次重算；0.4.26 鱼对鱼及上岛回合 life_block 去掉主人私聊原话（仅留 OWNER_CHATTED_LINE）重算 120 个（activity 12 个保持一字不差）；0.4.27 指鱼的「她」改成「鱼」重算
     'plain/-/open': 'ad2090faeb73de54', 'plain/execute/open': '51fbc6a14d0a415e', 'plain/rules/open': 'e70d155116d28e08',
     'plain/wake/open': 'f8c7d5ee5440c0d3', 'plain/pull/open': 'd717ea6c72be4e41', 'plain/fallback/open': 'b03fe5b33392cecf',
-    'plain_old_actions/-/open': '27ae4eca04e8d6c2', 'plain_old_actions/execute/open': '5739bd9ec14ac51f', 'plain_old_actions/rules/open': 'abd0db49151c61de',
-    'plain_old_actions/wake/open': '5a12364005f824c6', 'plain_old_actions/pull/open': '1dda650a3192cb78', 'plain_old_actions/fallback/open': 'c05b0efc3974c1e8',
+    'plain_old_actions/-/open': 'cb0cec5bce3615ff', 'plain_old_actions/execute/open': '5b94d8b44d3b2749', 'plain_old_actions/rules/open': '83565ed6ad28d31b',
+    'plain_old_actions/wake/open': 'ca4df571824fc6db', 'plain_old_actions/pull/open': 'f8157e6adba25f5f', 'plain_old_actions/fallback/open': 'b8b107c45fba36fa',
     'plain_isle_actions/-/open': 'ad2090faeb73de54', 'plain_isle_actions/execute/open': '51fbc6a14d0a415e', 'plain_isle_actions/rules/open': 'e70d155116d28e08',
     'plain_isle_actions/wake/open': 'f8c7d5ee5440c0d3', 'plain_isle_actions/pull/open': 'd717ea6c72be4e41', 'plain_isle_actions/fallback/open': 'b03fe5b33392cecf',
     'isle_no_ask/-/open': '1090e9346cb4ce2c', 'isle_no_ask/execute/open': 'aabd8606d3097433', 'isle_no_ask/rules/open': 'a9a9b463bcaa5933',
@@ -199,8 +199,8 @@ GOLDEN_PROMPTS = {  # 0.4.9（3d5561c）：golden_prompts()；0.4.13-0.4.24 历�
     'activity/wake/open': '6a91fbbb7331b00f', 'activity/pull/open': '6a91fbbb7331b00f', 'activity/fallback/open': '6a91fbbb7331b00f',
     'plain/-/closed': 'ad2090faeb73de54', 'plain/execute/closed': '51fbc6a14d0a415e', 'plain/rules/closed': 'e70d155116d28e08',
     'plain/wake/closed': 'f8c7d5ee5440c0d3', 'plain/pull/closed': 'd717ea6c72be4e41', 'plain/fallback/closed': 'b03fe5b33392cecf',
-    'plain_old_actions/-/closed': '27ae4eca04e8d6c2', 'plain_old_actions/execute/closed': 'de0a7fe8bb5f7ed0', 'plain_old_actions/rules/closed': 'abd0db49151c61de',
-    'plain_old_actions/wake/closed': '5a12364005f824c6', 'plain_old_actions/pull/closed': '1dda650a3192cb78', 'plain_old_actions/fallback/closed': 'c05b0efc3974c1e8',
+    'plain_old_actions/-/closed': 'cb0cec5bce3615ff', 'plain_old_actions/execute/closed': '88a5ced1f04e02b9', 'plain_old_actions/rules/closed': '83565ed6ad28d31b',
+    'plain_old_actions/wake/closed': 'ca4df571824fc6db', 'plain_old_actions/pull/closed': 'f8157e6adba25f5f', 'plain_old_actions/fallback/closed': 'b8b107c45fba36fa',
     'plain_isle_actions/-/closed': 'ad2090faeb73de54', 'plain_isle_actions/execute/closed': '51fbc6a14d0a415e', 'plain_isle_actions/rules/closed': 'e70d155116d28e08',
     'plain_isle_actions/wake/closed': 'f8c7d5ee5440c0d3', 'plain_isle_actions/pull/closed': 'd717ea6c72be4e41', 'plain_isle_actions/fallback/closed': 'b03fe5b33392cecf',
     'isle_no_ask/-/closed': '1090e9346cb4ce2c', 'isle_no_ask/execute/closed': 'aabd8606d3097433', 'isle_no_ask/rules/closed': 'a9a9b463bcaa5933',

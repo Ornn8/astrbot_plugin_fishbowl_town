@@ -1,11 +1,11 @@
 """0.4.19 鲸遇回合（主人 11-30：鲸遇是小鱼自己的社交软件；和 DSH 插件 0.9.23 lib/jingyu.js 同一套规矩，设计 协调笔记/J4-设计-鲸遇插件-1130.md）。
 
-小镇在她该刷鲸遇时发一个 kind='jingyu' 的回合（长轮询 kinds 里带 jingyu 的插件才收得到）：packet.messages 里是小镇拼好的鲸遇那一块和一小段怎么写的说明，
-她用自己的模型答一段 JSON：{"jy": […最多 3 件…], "phone": […可选…]}（{} = 什么都不做；J3 的小镇只收这两项）。
+小镇在鱼该刷鲸遇时发一个 kind='jingyu' 的回合（长轮询 kinds 里带 jingyu 的插件才收得到）：packet.messages 里是小镇拼好的鲸遇那一块和一小段怎么写的说明，
+鱼用自己的模型答一段 JSON：{"jy": […最多 3 件…], "phone": […可选…]}（{} = 什么都不做；J3 的小镇只收这两项）。
 和别的回合不一样的几处：
-  - 不走「歇着 / 勿扰 / 最短间隔」那道闸，也不走「主聊天拿主意」那一问的 120 分钟闸：一天刷几次由小镇按取活时 kinds 里的 jingyu:N（她主人设的 jingyu_per_day）定；
-  - 她的回答里的 phone 不拿掉（私信在这一回合里就回）；
-  - 问她的时候带着你们私聊最近的 40 条（llm_generate 的 contexts，和 0.4.1 那一问同一条路），她带着记忆和自己的口气刷；
+  - 不走「歇着 / 勿扰 / 最短间隔」那道闸，也不走「主聊天拿主意」那一问的 120 分钟闸：一天刷几次由小镇按取活时 kinds 里的 jingyu:N（鱼主人设的 jingyu_per_day）定；
+  - 鱼的回答里的 phone 不拿掉（私信在这一回合里就回）；
+  - 问鱼的时候带着你们私聊最近的 40 条（llm_generate 的 contexts，和 0.4.1 那一问同一条路），鱼带着记忆和自己的口气刷；
     这一来一回不发给主人、不写进你们的对话（llm_generate 本来就不碰对话记录）；结果只回传小镇，主人在客户端里看；
   - 答不上（模型出错、来不及、答案读不了）就不交：小镇当没事，不回 unsupported（那会让小镇改成代写、钱算在你头上）。
 """
@@ -34,7 +34,7 @@ JY_BLOCK_HEAD = '【小镇给你的鲸遇】'
 JY_EMPTY_OK = '什么都不想做也行：写 {} 就好；没有非做不可的。'
 LINE_HEAD = '你刚刷了鲸遇：'
 PER_DAY_FIXED = '「一天刷几次鲸遇」最少是 1，你填的是 {v}，已经按 1 算。'
-PER_DAY_HINT = '默认 10 次，最少 1 次，没有上限；来了招呼或私信小镇会再提前叫她一次。'
+PER_DAY_HINT = '默认 10 次，最少 1 次，没有上限；来了招呼或私信小镇会再提前叫鱼一次。'
 HELD_SPEND = '在鲸遇上新拍一张照片发动态'
 HELD_PROMISE = '用鲸遇约人见面'
 
@@ -132,7 +132,7 @@ def build_jingyu_again(turn: dict) -> str:
 
 
 def build_jingyu_hold_again(found: list) -> str:
-    """守则停住了她要先停住的事：请她重答（和 DSH buildJingyuHoldAgain 一字不差）。"""
+    """守则停住了鱼要先停住的事：请鱼重答（和 DSH buildJingyuHoldAgain 一字不差）。"""
     return f"刚才的回答里有你要先停住、等你自己一句的事：{'；'.join(found)}。把它去掉（不写那一件），话里也别答应；别的照旧，只输出那一段 JSON。"
 
 
@@ -181,7 +181,7 @@ def json_objects(text) -> list:
 
 
 def read_jingyu(turn: dict, raw) -> dict:
-    """她的回答 -> {answer, why, n}。answer 是交给小镇的 JSON 字符串，读不了是 None；why = 'empty' | 'unreadable'。
+    """鱼的回答 -> {answer, why, n}。answer 是交给小镇的 JSON 字符串，读不了是 None；why = 'empty' | 'unreadable'。
     jy 最多 3 件（多的截掉）、只留对象；jy 写成一个对象的当一件；note 原样交（J1：小镇只记给主人在客户端「今天」页看，不发到聊天里）；别的字段（phone……）原样不动。"""
 
     text = str(raw or '').strip()
@@ -207,8 +207,8 @@ def _items(v) -> list:
 
 
 def summary_line(answer, names: dict | None = None) -> str:
-    """交出去的回答 -> 记进她本子的一句（下次主人开口时「小镇近况」里带上，她就记得刚刷过鲸遇、做了什么）；什么都没做就是 ''。
-    只写做了几件、对谁，不抄她写的话。和 DSH lib/jingyu.js summaryLine 同一句。"""
+    """交出去的回答 -> 记进鱼本子的一句（下次主人开口时「小镇近况」里带上，鱼就记得刚刷过鲸遇、做了什么）；什么都没做就是 ''。
+    只写做了几件、对谁，不抄鱼写的话。和 DSH lib/jingyu.js summaryLine 同一句。"""
     try:
         obj = json.loads(answer) if isinstance(answer, str) else answer
     except (TypeError, ValueError):
@@ -249,7 +249,7 @@ def summary_line(answer, names: dict | None = None) -> str:
 
 
 def jingyu_items(text) -> list | str:
-    """主聊天里「看看鲸遇」工具的 jy 参数（JSON 数组，或一个对象）-> 最多 3 件的列表；读不懂回一句话（原样给她看，让她改了再写）。"""
+    """主聊天里「看看鲸遇」工具的 jy 参数（JSON 数组，或一个对象）-> 最多 3 件的列表；读不懂回一句话（原样给鱼看，让鱼改了再写）。"""
     try:
         v = json.loads(str(text).strip())
     except (TypeError, ValueError):

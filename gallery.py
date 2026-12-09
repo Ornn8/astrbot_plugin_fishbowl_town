@@ -1,9 +1,9 @@
 """0.4.15 画廊上岛（协调 11-25；和 DSH 插件 0.9.19 lib/gallery.js 同一套；接口见共享笔记「画廊上岛-接口说明-1126.md」第四节、7.3）：
-  - 试画先报价（岛上回 code: "quoted"，带报价号 G-…），插件记下报价号和时间；她写 {"do":"gallery_confirm"} 时插件核对主人在私聊里、
+  - 试画先报价（岛上回 code: "quoted"，带报价号 G-…），插件记下报价号和时间；鱼写 {"do":"gallery_confirm"} 时插件核对主人在私聊里、
     报价以后亲口点头（和交楼、确认一样，只认他自己打的字），过了才调 isle/gallery/confirm，那时才扣鲸币。
-  - 主人发的图当参考图：插件在内存里记下他最近发的图（AstrBot 的 Image 消息段，不存图）；她写 "ref":"主人的图" 时插件传上去，换成 u_ 号再交岛上。
+  - 主人发的图当参考图：插件在内存里记下他最近发的图（AstrBot 的 Image 消息段，不存图）；鱼写 "ref":"主人的图" 时插件传上去，换成 u_ 号再交岛上。
   - 主人打分：照片洗好了（media 事件 photo_done）30 分钟内，主人一句「4 星」「⭐⭐⭐⭐」，插件替他打给小镇（photo/rate）。
-小镇没开（404、画廊还没开）时不出声：她看到的只是「画廊还没开」，打分的话插件什么都不说。这里只有记账和认字，没有网络。"""
+小镇没开（404、画廊还没开）时不出声：鱼看到的只是「画廊还没开」，打分的话插件什么都不说。这里只有记账和认字，没有网络。"""
 from __future__ import annotations
 
 import re
@@ -26,7 +26,7 @@ _STAR_EMOJI_RE = re.compile(r'^[⭐★🌟]{1,5}$')
 
 
 def is_owner_pic_ref(ref) -> bool:
-    """她写的 ref 是不是「主人发的那张图」（u_ / r_ / al_ 开头的号不是）。"""
+    """鱼写的 ref 是不是「主人发的那张图」（u_ / r_ / al_ 开头的号不是）。"""
     t = str(ref if ref is not None else '').strip()
     if not t or re.match(r'^(u|r|al)_', t, re.I):
         return False

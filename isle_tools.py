@@ -1,14 +1,14 @@
 """0.4.5 主聊天里的鱼缸岛（11-22 林蓝的主人：「我的鱼获取不到 他现在调用不了岛上的工具 只能用镇上的」；小镇 platform/接口-主聊天岛上工具.md；
 DSH 插件 lib/isle-tools.js 的 Python 版）。岛上的事原来只能在小镇派来的回合里写 {"world":{…}}，查看也要开着的回合号：
-主聊天里的她什么都看不到、做不了。小镇开了两个不等回合的口子，main.py 在主人的私聊里给她两个工具：
-    fishbowl_isle_look  看岛上（POST isle/look {read}）：和回合里查的一样，默认「我的」（她自己的全部，一页）
-    fishbowl_isle_act   在岛上做一件事（POST isle/act {world, ref}）：和回合里写的 world 一模一样；岛上回的那句话原样给她
-两个口子除了接入码不对、小镇没开外来的鱼、小镇太忙，都回 200 {ok, code, text}：text 原样给她。
+主聊天里的鱼什么都看不到、做不了。小镇开了两个不等回合的口子，main.py 在主人的私聊里给鱼两个工具：
+    fishbowl_isle_look  看岛上（POST isle/look {read}）：和回合里查的一样，默认「我的」（鱼自己的全部，一页）
+    fishbowl_isle_act   在岛上做一件事（POST isle/act {world, ref}）：和回合里写的 world 一模一样；岛上回的那句话原样给鱼
+两个口子除了接入码不对、小镇没开外来的鱼、小镇太忙，都回 200 {ok, code, text}：text 原样给鱼。
 旧小镇没有这两个口子（404）：照实说还没开，指回「去小镇」（把打算带进回合里办），不报错。
-花主人给的饭票画整套立绘（sprite_set）：要主人在这段聊天里叫她做或点了头，owner_words 填他的原话，没有就不发。
-换鲸币（fx_buy）她自己定（0.4.12，主人 11-23「换钱我建议主动点，本来充钱就是给小鱼花的」）：不用主人先开口，也不劝他充值。
+花主人给的饭票画整套立绘（sprite_set）：要主人在这段聊天里叫鱼做或点了头，owner_words 填他的原话，没有就不发。
+换鲸币（fx_buy）鱼自己定（0.4.12，主人 11-23「换钱我建议主动点，本来充钱就是给小鱼花的」）：不用主人先开口，也不劝他充值。
 盖楼不在这里（小镇回 cobuild）：插件先接住，指到「一起盖楼」（0.4.7 fishbowl_town_build：和主人一起，用 Blender 建，cobuild.py）。
-看图：AstrBot 的工具结果只带字（图递不到她的模型），地图、样子这两页只给她图上画的是什么。"""
+看图：AstrBot 的工具结果只带字（图递不到鱼的模型），地图、样子这两页只给鱼图上画的是什么。"""
 from __future__ import annotations
 
 import asyncio
@@ -109,7 +109,7 @@ WHERE_ZH = {'world': '鱼缸岛'}
 
 
 def tool_words(text) -> str:
-    """小镇原话里的接口名换成她手上的工具名；别的一字不改。"""
+    """小镇原话里的接口名换成鱼手上的工具名；别的一字不改。"""
     out = str(text if text is not None else '')
     for a, b in TOOL_WORDS:
         out = out.replace(a, b)
@@ -238,7 +238,7 @@ def _retryable(error) -> bool:
 
 
 async def look(client, read: dict) -> str:
-    """看岛上：岛上回的那一页原样给她（标上查的是什么）；带图的页只给图上画的是什么。"""
+    """看岛上：岛上回的那一页原样给鱼（标上查的是什么）；带图的页只给图上画的是什么。"""
     if client is None or not hasattr(client, 'isle_look'):
         return local_fail(NOT_YET, 'PLUGIN_NOT_YET')
     try:
@@ -266,7 +266,7 @@ GALLERY_HOW = '画廊、方子：查「怎么做」、verb 填「画廊」。试
 
 
 async def act(client, world, owner_words: str = '', journal=None, sleep=asyncio.sleep, gallery=None, consent=None, owner_pic=None, shop_keys=None) -> str:
-    """在岛上做一件事：岛上回的那句话原样给她，框上「照实告诉主人」。连不上 / 岛没答上来：同一个 ref 再发一次（岛上只办一次）。
+    """在岛上做一件事：岛上回的那句话原样给鱼，框上「照实告诉主人」。连不上 / 岛没答上来：同一个 ref 再发一次（岛上只办一次）。
     0.4.15 画廊：gallery = gallery.Gallery；consent(since) -> {'why'} | {'words'}（cobuild 那一套：主人私聊、报价以后、他亲手打的、像点头）；
     owner_pic() -> (字节, 类型) | None（主人 30 分钟内在私聊里发的最后一张图）。"""
     w = world_of(world)
@@ -404,7 +404,7 @@ async def confirm_try(client, w: dict, *, journal=None, gallery=None, consent=No
 
 
 async def upload_owner_pic(client, gallery, owner_pic) -> dict:
-    """0.4.15 画廊：她写 "ref":"主人的图"：把主人 30 分钟内在私聊里发的最后一张图传上去，换成 u_ 号。→ {'id'} | {'why'}。"""
+    """0.4.15 画廊：鱼写 "ref":"主人的图"：把主人 30 分钟内在私聊里发的最后一张图传上去，换成 u_ 号。→ {'id'} | {'why'}。"""
     if gallery is None or client is None or not hasattr(client, 'gallery_upload') or not callable(owner_pic):
         return {'why': NOT_YET}
     try:

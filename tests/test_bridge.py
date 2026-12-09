@@ -1,4 +1,4 @@
-"""0.3.0「两边是同一个她」：过滤、回声检查、经过（和 DSH 0.8.2 test/bridge.test.mjs 同一套用例）。"""
+"""0.3.0「两边是同一个鱼」：过滤、回声检查、经过（和 DSH 0.8.2 test/bridge.test.mjs 同一套用例）。"""
 import asyncio
 import json
 import re
@@ -195,7 +195,7 @@ def test_island_numbers_survive_the_scrub_and_are_not_an_echo_but_a_real_number_
         assert scrub_text(f'去 {ref} 门口等我') == f'去 {ref} 门口等我', ref
     assert scrub_text('去 B-0348 门口，我的电话 13800138000') == '去 B-0348 门口，我的电话 （一串数字）'
     assert scrub_text('QQ 12345678 和 B-0348 都别说') == 'QQ （一串数字） 和 B-0348 都别说'
-    assert scrub_text('她住 AB-0348 和 B-0348X') == '她住 AB-（一串数字） 和 B-（一串数字）X'   # 不是岛上的号的写法照旧当数字串
+    assert scrub_text('鱼住 AB-0348 和 B-0348X') == '鱼住 AB-（一串数字） 和 B-（一串数字）X'   # 不是岛上的号的写法照旧当数字串
     idx = echo_index(['主人：我房间 B-0348 的门牌，卡号 20261201 别告诉别人'])
     assert '0348' not in idx['digits'] and '20261201' in idx['digits']
     assert text_hits('我去 B-0348 门口等你', idx) == []

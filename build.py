@@ -1,10 +1,10 @@
 """0.4.4 建模回合（DSH 插件 lib/build.js 的 Python 版；主人 11-21「建模回合加上吧，插件说明里面记得弄，不然鱼不知道怎么弄，包括之前的建模工具」）。
-鱼缸岛上的楼由她自己用她的模型建模（一份形状清单 JSON）。拿主意的回合里她写 {"world":{"do":"build","lot":"L-0107","idea":"…"}}，
-小镇另给她一个 kind=build 的回合：消息 = 这块地的建模说明（尺寸、地界、形状、材料、上限、怎么算钱）+ 她的想法；
-答 = 她的模型 {"kind":"shapes","shapes":{"shapes":[…]}}（或 {"kind":"recipe",…}），不盖了就 {"skip":true}。最多 8000 字，时限 120 秒（回合里带着）。
+鱼缸岛上的楼由鱼自己用鱼的模型建模（一份形状清单 JSON）。拿主意的回合里鱼写 {"world":{"do":"build","lot":"L-0107","idea":"…"}}，
+小镇另给鱼一个 kind=build 的回合：消息 = 这块地的建模说明（尺寸、地界、形状、材料、上限、怎么算钱）+ 鱼的想法；
+答 = 鱼的模型 {"kind":"shapes","shapes":{"shapes":[…]}}（或 {"kind":"recipe",…}），不盖了就 {"skip":true}。最多 8000 字，时限 120 秒（回合里带着）。
 只有轮询写了 kinds=activity,build 的程序才收到这种回合（town_client.py）；0.4.3 和更早的插件收不到。
-她的模型没答上、答得读不了：交 {"skip":true}，这次什么都不盖——插件和小镇都不替她建模，她以后可以再写一次想法。
-交了以后小镇量尺寸、报价；她下一次拿主意时写 {"world":{"do":"confirm_build","build_id":"…"}} 才扣鲸币、楼上岛。
+鱼的模型没答上、答得读不了：交 {"skip":true}，这次什么都不盖——插件和小镇都不替鱼建模，鱼以后可以再写一次想法。
+交了以后小镇量尺寸、报价；鱼下一次拿主意时写 {"world":{"do":"confirm_build","build_id":"…"}} 才扣鲸币、楼上岛。
 只讲怎么交，不讲长什么样（主人 11-20「不要带风格化的提示词」）。"""
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def build_within_s(turn) -> float:
 
 
 def build_max_chars(turn) -> int:
-    """她的回答最多多少字（回合的 reply.max_chars，没写就 8000）。"""
+    """鱼的回答最多多少字（回合的 reply.max_chars，没写就 8000）。"""
     reply = _packet(turn).get('reply') if isinstance(_packet(turn).get('reply'), dict) else {}
     try:
         n = int(reply.get('max_chars') or 0)
@@ -55,12 +55,12 @@ def build_max_chars(turn) -> int:
 
 
 def build_budget(turn) -> int:
-    """这一回合她的输出大约有多少 token 的余量（字数的一半，约 4000）。只写进提示里：AstrBot 的 llm_generate 不把输出上限带给模型。"""
+    """这一回合鱼的输出大约有多少 token 的余量（字数的一半，约 4000）。只写进提示里：AstrBot 的 llm_generate 不把输出上限带给模型。"""
     return max(500, round(build_max_chars(turn) / 2))
 
 
 def build_prompt(turn, *, seconds_left: int = 0) -> str:
-    """建模回合交给她的那一问。小镇的建模说明原样给她；插件只说怎么交、交了以后怎样。"""
+    """建模回合交给鱼的那一问。小镇的建模说明原样给鱼；插件只说怎么交、交了以后怎样。"""
     p = _packet(turn)
     messages = p.get('messages') if isinstance(p.get('messages'), list) else []
     system = '\n\n'.join(text_of(m.get('content')) for m in messages if isinstance(m, dict) and m.get('role') == 'system')
@@ -83,9 +83,9 @@ def build_prompt(turn, *, seconds_left: int = 0) -> str:
 
 
 def read_build(turn, raw) -> dict:
-    """她的回答 -> {answer, why, shapes, chars[, skip]}。answer 是交给小镇的字符串（她的模型或 SKIP），读不了是 None：
+    """鱼的回答 -> {answer, why, shapes, chars[, skip]}。answer 是交给小镇的字符串（鱼的模型或 SKIP），读不了是 None：
     why = 'empty'（没说话）| 'unreadable'（不是 JSON，多半写到一半断了）| 'no_model'（JSON 里没有形状清单）| 'long'（超过字数）。
-    只整理格式（少写了 kind、形状清单少包了一层），不改她的形状、不替她补。"""
+    只整理格式（少写了 kind、形状清单少包了一层），不改鱼的形状、不替鱼补。"""
     text = str(raw or '').strip()
     if not text:
         return {'answer': None, 'why': 'empty', 'shapes': 0, 'chars': 0}
@@ -113,7 +113,7 @@ BUILD_WHY = {'model': '你的模型没在时限内答完', 'invalid': '交的答
 
 
 def build_note(turn, *, why: str = '', shapes: int = 0, skip: bool = False) -> str:
-    """记进她本子的一行：交了什么、这次不盖、没交上和为什么。"""
+    """记进鱼本子的一行：交了什么、这次不盖、没交上和为什么。"""
     lot = str(_packet(turn).get('lot') or '')[:16]
     where = f'（地 {lot}）' if lot else ''
     if skip:

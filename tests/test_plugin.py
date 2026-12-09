@@ -1,4 +1,4 @@
-"""插件核心（不依赖 AstrBot）：提示词、她的本子、小镇近况，和对着一个假的小镇跑的整条回合循环。
+"""插件核心（不依赖 AstrBot）：提示词、鱼的本子、小镇近况，和对着一个假的小镇跑的整条回合循环。
 运行：python -m pytest tests（在插件目录的上一级能 import astrbot_plugin_fishbowl_town）。"""
 import asyncio
 import json
@@ -79,7 +79,7 @@ def test_her_rest_skips_idle_wakes_but_not_what_needs_her(tmp_path):
     q = parse_quiet('00:00-08:00')
     clock[0] = 1_800_000_000.0 + 4 * 3600
     assert j.skip(idle, quiet=q) is None or 'why' in j.skip(idle, quiet=q)
-    assert describe_decision({'action': 'visit', 'target': '阿鲸', 'note': '想她了'}, TOWN_DECIDED) == '你在小镇定了：去串门（阿鲸）——「想她了」'
+    assert describe_decision({'action': 'visit', 'target': '阿鲸', 'note': '想鱼了'}, TOWN_DECIDED) == '你在小镇定了：去串门（阿鲸）——「想鱼了」'
 
 
 # --- 小镇近况 --------------------------------------------------------------------------------------------------------------
@@ -120,7 +120,7 @@ def test_note_full_when_he_comes_back_then_only_whats_new(tmp_path):
 def test_events_lines_and_no_money():
     line = events.describe({'kind': 'visit', 'data': {'with_name': '阿鲸', 'place_zh': '你家', 'dialogue': [{'name': '阿鲸', 'line': '嗨'}]}})
     assert line.startswith('· 一次串门：和阿鲸在你家') and '阿鲸：嗨' in line
-    assert events.no_money('请她喝了热可可。花了 ¥0.02。很开心！') == '请她喝了热可可。很开心！'
+    assert events.no_money('请鱼喝了热可可。花了 ¥0.02。很开心！') == '请鱼喝了热可可。很开心！'
     assert render.chats({'visits': [{'role': 'guest', 'with': {'name': '漪'}, 'place': 'home', 'state': 'not_home', 'started': 1_800_000_000}]}, '你') \
         .endswith('你去找漪，去漪家（对方不在家）')
 
@@ -160,7 +160,7 @@ def scripted(seen):
         if '"play"' in prompt:
             return '好的～\n```json\n{"play":"布","say":"包住你！"}\n```'
         if '"next"' in prompt:
-            return json.dumps({'why': '想请她', 'say': '我请你喝杯热可可！', 'topic': '吃', 'next': 'go_on', 'act': {'kind': 'cafe', 'item': '热可可'}})
+            return json.dumps({'why': '想请鱼', 'say': '我请你喝杯热可可！', 'topic': '吃', 'next': 'go_on', 'act': {'kind': 'cafe', 'item': '热可可'}})
         return '{}'
     return ask
 
@@ -208,7 +208,7 @@ def test_she_plays_visits_and_decides_and_a_held_treat_never_reaches_the_town(to
 
 
 def test_a_game_she_half_played_reaches_her_chat_with_each_move(tmp_path):
-    """DSH 0.7.11 的同一件事：那局小镇那边替她出的每一手、超时代打几手，打完时连同结果记进本子。"""
+    """DSH 0.7.11 的同一件事：那局小镇那边替鱼出的每一手、超时代打几手，打完时连同结果记进本子。"""
     from astrbot_plugin_fishbowl_town.journal import play_of
     options = '你是小雫，本局农民。\n引擎排好的选项（A最推荐）：\nA. A — 最小的压法，压完约剩4手\nB. 过 — 压了要拆牌'
     turn = lambda tid: {'turn_id': tid, 'kind': 'game', 'deadline': time.time() + 25,

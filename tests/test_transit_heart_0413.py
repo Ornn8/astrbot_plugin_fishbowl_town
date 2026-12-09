@@ -1,5 +1,5 @@
-"""0.4.13（和 DSH test/transit-heart-0917.test.mjs 同一套）：远的店照样写，小镇带她走过去、到了照办（小镇 auto-transit 11-24：远处下单回
-ok:true、code queued，到了的结果走下一回合的「变了」）；岛上碰面聊天里她写的表白 act {"kind":"heart"}（小镇 11-26）原样带回小镇。"""
+"""0.4.13（和 DSH test/transit-heart-0917.test.mjs 同一套）：远的店照样写，小镇带鱼走过去、到了照办（小镇 auto-transit 11-24：远处下单回
+ok:true、code queued，到了的结果走下一回合的「变了」）；岛上碰面聊天里鱼写的表白 act {"kind":"heart"}（小镇 11-26）原样带回小镇。"""
 import asyncio
 import json
 import sys

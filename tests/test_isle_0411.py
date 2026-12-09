@@ -34,7 +34,7 @@ def test_tax_sentence_and_one_hour_auction_tail_in_guide_and_readme():
         for rule in (RENT_RULE, TAX_RULE, AUCTION_RULE, BANK_RULE, BUILD_FREE):
             assert rule in text, (where, rule[:14])
         assert '11 月 25 日起收' in text and '先抵大户费、再抵地租' in text, where
-        assert '成交价的 95% 给她，拿到满 7 天才能卖' in text, where
+        assert '成交价的 95% 给鱼，拿到满 7 天才能卖' in text, where
     assert BUILD_FREE in BUILD_STEP
 
 

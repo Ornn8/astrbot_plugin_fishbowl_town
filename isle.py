@@ -1,11 +1,11 @@
 """鱼缸岛的回合（DSH 插件 lib/isle.js 的 Python 版；接口见小镇 platform/岛-回合瘦身-接口.md）。
 主人 11-20：「岛的规模人数会越来越大，发整个回合过去负担太大了」→「可以，做」。
 1. 规矩只发一次：回合里只带版本号 packet.isle.static；规矩全文插件按版本存一份（town.json 的 isle_static），
-   拼提示时放在最前面——AstrBot 每一问都是新的一问，人设 + 规矩每次都一样，她那边模型的前缀缓存才命中得了。版本变了才再取。
-2. 想看再查：她的回答写 {"world":{"do":"look","topic":…}}，插件向小镇要这一页、递回给她，最多 3 次，然后她出手。查看不占她的行动次数。
+   拼提示时放在最前面——AstrBot 每一问都是新的一问，人设 + 规矩每次都一样，鱼那边模型的前缀缓存才命中得了。版本变了才再取。
+2. 想看再查：鱼的回答写 {"world":{"do":"look","topic":…}}，插件向小镇要这一页、递回给鱼，最多 3 次，然后鱼出手。查看不占鱼的行动次数。
 岛上拿主意的回合时限是 packet.isle.within_s（120 秒），不是牌桌的 25 秒。
 3. 看图（主人 11-20「直接弄吧，很便宜无所谓」；小镇 platform/岛-鱼看图-接口.md）：查到的那页带 pics（地图、那个地方的样子）时，
-   她的模型看得了图就把图附在递回去的那一问里，看不了就只给图上画的是什么（alt）。"""
+   鱼的模型看得了图就把图附在递回去的那一问里，看不了就只给图上画的是什么（alt）。"""
 from __future__ import annotations
 
 import asyncio
@@ -67,14 +67,14 @@ DO_ZH = {'look': '逛逛', 'act': '办事', 'craft': '做手作', 'plant': '种�
 
 
 def isle_ask_of(turn) -> str:
-    """这一回合小镇要的是她岛上的计划（'plan'）或短唤醒（'wake'）；别的回合 ''。"""
+    """这一回合小镇要的是鱼岛上的计划（'plan'）或短唤醒（'wake'）；别的回合 ''。"""
     a = _isle(turn).get('ask')
     t = str(a.get('type') or '') if isinstance(a, dict) else ''
     return t if t in PLAN_ASKS else ''
 
 
 def stops_of(a) -> list:
-    """她回答里的几站：plan.stops，或短唤醒里换的打算 wake.plan.stops；没有就 []。"""
+    """鱼回答里的几站：plan.stops，或短唤醒里换的打算 wake.plan.stops；没有就 []。"""
     if not isinstance(a, dict):
         return []
     w = a.get('wake') if isinstance(a.get('wake'), dict) else None
@@ -83,7 +83,7 @@ def stops_of(a) -> list:
 
 
 def stops_text(stops, n: int = 3) -> str:
-    """几站 -> 「镜湖逛逛、麦香面包房买可颂、家睡觉」（给插件日志、/town history、聊天里的她自己看；不进主人的简报）。"""
+    """几站 -> 「镜湖逛逛、麦香面包房买可颂、家睡觉」（给插件日志、/town history、聊天里的鱼自己看；不进主人的简报）。"""
     items = [s for s in stops if isinstance(s, dict)] if isinstance(stops, list) else []
 
     def one(s):
@@ -108,8 +108,8 @@ def rules_text(blocks) -> str:
 
 
 def read_of(answer):
-    """她的回答里要查的那一下（{"world":{"do":"look",…}}）；不是查看回 None。
-    0.4.4：{"world":{"do":"build_guide","lot":…}}（建模说明，只读）也当一次查看：这一回合里就查回来给她，不占她拿主意的这一步。"""
+    """鱼的回答里要查的那一下（{"world":{"do":"look",…}}）；不是查看回 None。
+    0.4.4：{"world":{"do":"build_guide","lot":…}}（建模说明，只读）也当一次查看：这一回合里就查回来给鱼，不占鱼拿主意的这一步。"""
     try:
         a = json.loads(answer) if isinstance(answer, str) else answer
     except ValueError:
@@ -124,7 +124,7 @@ def read_of(answer):
 
 
 def drop_look(answer: str) -> str:
-    """到头了她还在查：把 look 去掉，回答里别的（action、plan、note）照交；只剩 look 就交「先不动」。"""
+    """到头了鱼还在查：把 look 去掉，回答里别的（action、plan、note）照交；只剩 look 就交「先不动」。"""
     try:
         a = json.loads(answer)
     except (TypeError, ValueError):
@@ -159,7 +159,7 @@ _PICS_HEAD = re.compile(r'【这一页带了 \d 张图，就附在这条消息�
 
 
 class PicsRefused(Exception):
-    """她的模型这一问不收图（main._ask 抛）：把「附在这条消息里」改成只给字，再问一次。"""
+    """鱼的模型这一问不收图（main._ask 抛）：把「附在这条消息里」改成只给字，再问一次。"""
 
 
 def pic_note(pics: list, attached: bool) -> str:
@@ -235,12 +235,12 @@ def code_too_long(answer, lim) -> str:
 
 
 def build_too_long_followup(why: str) -> str:
-    """超了：小镇那句原话给她，请她删短再交。"""
+    """超了：小镇那句原话给鱼，请鱼删短再交。"""
     return f'这份回答交不了：{why}。时间还够：把程序删短一些（或者这一回合先不交程序），照原来的要求只输出那段 JSON 再交一次。'
 
 
 def build_read_followup(read: dict, text: str, left: int, code: dict | None = None) -> str:
-    """查到的那一页递回给她的话（code：这一回合查过写程序那一页 -> 多说两个上限）。"""
+    """查到的那一页递回给鱼的话（code：这一回合查过写程序那一页 -> 多说两个上限）。"""
     topic = (TOPIC_ZH['建模'] if read.get('topic') == '怎么做' and _BUILD_VERB.search(str(read.get('verb') or ''))
              else TOPIC_ZH.get(read.get('topic')) or read.get('topic') or '岛上')
     tail = (f'接着拿主意：照原来的要求只输出那段 JSON。还想看别的可以再写一次 look（这一回合还能查 {left} 次），想好了就直接写你要做的事。'
@@ -286,9 +286,9 @@ class Isle:
         return have.get('text') or ''
 
     async def read_loop(self, turn, answer: str, *, ask, to_answer, left, min_s: float = 8, max_reads: int = READ_MAX, see=None) -> dict:
-        """她要先查：向小镇要那一页、递回给她，最多 max_reads 次；时间不够就不查了，请她直接定。
-        ask(text[, images]) -> 她的原话（异步，出错回 ''）；to_answer(raw) -> 交给小镇的字符串或 None；left() -> 还剩几秒。
-        see(pics) -> 能附给她的图（base64:// 串的列表；她的模型看不了图、取图失败回 []）。"""
+        """鱼要先查：向小镇要那一页、递回给鱼，最多 max_reads 次；时间不够就不查了，请鱼直接定。
+        ask(text[, images]) -> 鱼的原话（异步，出错回 ''）；to_answer(raw) -> 交给小镇的字符串或 None；left() -> 还剩几秒。
+        see(pics) -> 能附给鱼的图（base64:// 串的列表；鱼的模型看不了图、取图失败回 []）。"""
         cur, reads = answer, 0
         lim = code_limit_of(turn)
         code = None   # 0.4.15：这一回合查过写程序的那一页（岛上的决定回合）-> {code, total}，后面递回的每一页都带那一句
@@ -319,7 +319,7 @@ class Isle:
                 try:
                     images = list(await see(pics) or [])[:PIC_MAX]
                 except Exception as error:  # noqa: BLE001 - 图取不到：只给字
-                    self.log.info(f'查到的图这次没取到（{getattr(error, "code", None) or error}），只给她图上画的是什么')
+                    self.log.info(f'查到的图这次没取到（{getattr(error, "code", None) or error}），只给鱼图上画的是什么')
             follow = build_read_followup(read, text + pic_note(pics, bool(images)), max_reads - reads, code)
             nxt = to_answer(await (ask(follow, images) if images else ask(follow)))
             if nxt is None:   # 看完那一下没答上（超时、读不了）：用她上一次的回答，去掉 look

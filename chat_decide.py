@@ -1,18 +1,18 @@
 """0.4.0「主聊天拿主意」（主人 11-18：「太割裂了这样，非常影响用户体验」→「可以保留现在方案备选，新的作为首选」；
 和 DSH 插件 0.9.0 lib/chat-decide.js 同一套规则；方案 F:/Olivia/ClaudeWork/fishbowl-town/主聊天拿主意-方案-2026-11-18.md）。
 
-以前 AstrBot 插件里，小镇的每一个主意都由「小镇那一问」（_ask：她的人设 + 这一步，不带你们的聊天）定。现在（decide_in_chat 开着 = 首选）：
-  1. 她在聊天里定的打算还没办 -> 小镇那一问「照着办」（role execute），不换成别的事。
-  2. 必须马上答的事（邀请、约好的事到点、心上的事、主人托的话） -> 按她定过的规矩先答（role rules），答完告诉聊天里的她。
+以前 AstrBot 插件里，小镇的每一个主意都由「小镇那一问」（_ask：鱼的人设 + 这一步，不带你们的聊天）定。现在（decide_in_chat 开着 = 首选）：
+  1. 鱼在聊天里定的打算还没办 -> 小镇那一问「照着办」（role execute），不换成别的事。
+  2. 必须马上答的事（邀请、约好的事到点、心上的事、主人托的话） -> 按鱼定过的规矩先答（role rules），答完告诉聊天里的鱼。
   3. 没绑主人私聊 -> 照旧小镇那一问拿主意（None）。
-  4. 聊天里连着两次没等到她的「小镇打算」 -> 这一次先替她定（role fallback），告诉聊天里的她。
-  5. 其余：主人正在说话 -> 「小镇在等你定」附在他下一句话的背景里，她回他时顺手定；主人不在、离上次问够久 -> 在私聊里问她；
+  4. 聊天里连着两次没等到鱼的「小镇打算」 -> 这一次先替鱼定（role fallback），告诉聊天里的鱼。
+  5. 其余：主人正在说话 -> 「小镇在等你定」附在他下一句话的背景里，鱼回他时顺手定；主人不在、离上次问够久 -> 在私聊里问鱼；
      都不是 -> 先回小镇「过一会儿再叫我」。
-0.4.1（主人 11-19「这玩意在对话里逐条报影响用户体验」）：主人不在时那一问只是她带着聊天自己想，不发给他、不记进对话；他在说话时
-她回他的话里「【小镇打算】」那行插件收走再发。办成没办成照旧在他下一句话的背景里告诉她。
+0.4.1（主人 11-19「这玩意在对话里逐条报影响用户体验」）：主人不在时那一问只是鱼带着聊天自己想，不发给他、不记进对话；他在说话时
+鱼回他的话里「【小镇打算】」那行插件收走再发。办成没办成照旧在他下一句话的背景里告诉鱼。
 关掉 decide_in_chat = 备选：全由小镇那一问拿主意。
-0.4.5：小镇到了她自己定的时间来叫她（reasons 里有 'wake'）：这是她自己的一次拿主意。离上次问她还不够久时不再回小镇「过一会儿再叫我」，
-而是让小镇那一问当场照她的打算拿主意（role wake，她的模型、一次调用），答完告诉聊天里的她；够久了照旧先问她（和 DSH 插件 0.9.8 一样）。
+0.4.5：小镇到了鱼自己定的时间来叫鱼（reasons 里有 'wake'）：这是鱼自己的一次拿主意。离上次问鱼还不够久时不再回小镇「过一会儿再叫我」，
+而是让小镇那一问当场照鱼的打算拿主意（role wake，鱼的模型、一次调用），答完告诉聊天里的鱼；够久了照旧先问鱼（和 DSH 插件 0.9.8 一样）。
 """
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ QUIET_WAKE = {'wake', 'idle', 'fcode', 'ad', 'venue', 'table', 'visit', 'isle_lo
 WISH_PULL_TRIES = 3
 PLAN_MARK = '【小镇打算】'
 NOTE_ASKING = '在聊天里想想接下来去哪'
-NOTE_WAITING = '等聊天里的她定接下来做什么'
+NOTE_WAITING = '等聊天里的鱼定接下来做什么'
 PULLED = 'pulled'   # 插件请小镇马上叫她（「去小镇」，或者插件启动时）
 # 0.4.18（主人 11-28，和 DSH 0.9.22 同一套）：朋友叫她（小镇在这一回合标 friend_call：朋友在吃、问她要不要过去）。这一回合当场替她定（role 'friend'，
 # 她的模型、一次调用），不拿它去聊天里问、不附在他的话后面、也不回「等聊天里的她定」；那一问照旧到点、挪到下一回合
@@ -139,8 +139,8 @@ def ask_situation(turn: dict, n: int = SITUATION_MAX) -> str:
 
 
 def wish_pull_due(w: dict | None, *, now: float, due: float = 0, may_pull: bool = True) -> bool:
-    """0.4.14（没新事不叫 B）：手上压着在等的打算，这会儿该不该插件自己请小镇叫她一次。
-    w = journal.wish_state()；due = 她该醒的时间、问过她的那一下（取最晚）；may_pull = 不在歇着、不在勿扰时段。"""
+    """0.4.14（没新事不叫 B）：手上压着在等的打算，这会儿该不该插件自己请小镇叫鱼一次。
+    w = journal.wish_state()；due = 鱼该醒的时间、问过鱼的那一下（取最晚）；may_pull = 不在歇着、不在勿扰时段。"""
     if not w or w.get('st') == 'blocked' or w.get('pulled') or int(w.get('pull_tries') or 0) >= WISH_PULL_TRIES:
         return False
     if now - w['ts'] < 60 or (w.get('pull_after') and now < w['pull_after']):
@@ -184,7 +184,7 @@ PLAN_LINE = re.compile(r'[ \t]*[（(]?【小镇打算】[^\n]*(?:\n|$)|[ \t]*[�
 
 
 def strip_plan(text: str) -> str:
-    """0.4.1（主人 11-19：「这玩意在对话里逐条报影响用户体验」）：她回主人的话里「【小镇打算】…」那行收走，主人只看到她平时的话。"""
+    """0.4.1（主人 11-19：「这玩意在对话里逐条报影响用户体验」）：鱼回主人的话里「【小镇打算】…」那行收走，主人只看到鱼平时的话。"""
     return re.sub(r'\n{3,}', '\n\n', PLAN_LINE.sub('', str(text or ''))).strip()
 
 
@@ -193,8 +193,8 @@ def wait_answer(minutes: float, note: str) -> str:
 
 
 def served_of(a: dict) -> str:
-    """0.4.13 客人上门、门后的比赛：她在 world 里回了，给聊天里的她看的那句写她做了什么（以前写「先不动」，真 DSH 守店 11-24）。
-    action 写 none 或 world 都认；她说的话在 op:say 里，也可能写在 world.result.say / result.text 里（线上店主 11-24 的 3 单）。"""
+    """0.4.13 客人上门、门后的比赛：鱼在 world 里回了，给聊天里的鱼看的那句写鱼做了什么（以前写「先不动」，真 DSH 守店 11-24）。
+    action 写 none 或 world 都认；鱼说的话在 op:say 里，也可能写在 world.result.say / result.text 里（线上店主 11-24 的 3 单）。"""
     w = a.get('world') if isinstance(a, dict) and isinstance(a.get('world'), dict) else None
     if not w or str(a.get('action') or 'none') not in ('none', 'world'):
         return ''
@@ -263,7 +263,7 @@ def ask_payload(prompt: str, history, *, on: bool, rules: str = '') -> tuple:
 
 class ChatDecide:
     def __init__(self, journal, *, ask_main, home_umo, idle_s, config, log=None, now=time.time, chat_on=lambda: True):
-        """ask_main(text) -> 她带着你们的聊天想一下的回答（0.4.1 起不发给主人、不记进对话）；home_umo() -> 主人私聊；idle_s() -> 主人多久没说话（秒）。
+        """ask_main(text) -> 鱼带着你们的聊天想一下的回答（0.4.1 起不发给主人、不记进对话）；home_umo() -> 主人私聊；idle_s() -> 主人多久没说话（秒）。
         chat_on() -> 「你们的聊天带进小镇」开着、不在停用期（0.4.14：关着就不附在他的话后面问，那一问也不带对话）。"""
         self.j, self.ask_main, self.home_umo, self.idle_s, self.config = journal, ask_main, home_umo, idle_s, config
         self.chat_on = chat_on
@@ -290,18 +290,18 @@ class ChatDecide:
         self.j.s['chat_decide_at'] = self.now()
         self.j.save()
 
-    def took(self, reply, how: str = '问她'):
+    def took(self, reply, how: str = '问鱼'):
         plan = plan_of(reply)
         s = self.j.s
         if not plan:
             s['decide_miss'] = int(s.get('decide_miss') or 0) + 1
             self.j.save()
-            self.log.info(f"[鱼缸小镇] 在聊天里问她去小镇做什么（{how}）：{'她没写「小镇打算」那一行' if reply else '这次没等到她回答'}，连着 {s['decide_miss']} 次")
+            self.log.info(f"[鱼缸小镇] 在聊天里问鱼去小镇做什么（{how}）：{'鱼没写「小镇打算」那一行' if reply else '这次没等到鱼回答'}，连着 {s['decide_miss']} 次")
             return None
         s['decide_miss'] = 0
         self.j.wish('先歇着，不出门' if REST.match(plan) and len(plan) <= 6 else plan, own=True)   # 「歇着，等明天八点跟阿鲸打牌」整句留着
         self.j.event('chat_decide', f'你定了小镇的打算：「{plan}」')
-        self.log.info(f'[鱼缸小镇] 她在聊天里定了小镇的打算（{how}）：{plan}')
+        self.log.info(f'[鱼缸小镇] 鱼在聊天里定了小镇的打算（{how}）：{plan}')
         return plan
 
     # 0.4.14：问过她以后那一下「过几分钟再叫我」还没用掉（s['ask_follow'] = 那次问的时间）；她的模型一被叫就算用掉了
@@ -310,12 +310,12 @@ class ChatDecide:
         self.j.save()
 
     def follow_until(self) -> float:
-        """问过她以后那一下大概什么时候到（main.py 手上压着打算时，过了这个点才自己请小镇叫她）。"""
+        """问过鱼以后那一下大概什么时候到（main.py 手上压着打算时，过了这个点才自己请小镇叫鱼）。"""
         f = self.j.s.get('ask_follow')
         return float(f) + (WAIT_MIN + 2) * 60 if f else 0.0
 
     def _wake(self, reasons: list, since: float, gap: float) -> dict:
-        """她自己定的时间到了（WAKE）：照旧叫她的模型（role wake）；0.4.14 B：问过她以后那一下、她没定、小镇也没新事：不叫模型。"""
+        """鱼自己定的时间到了（WAKE）：照旧叫鱼的模型（role wake）；0.4.14 B：问过鱼以后那一下、鱼没定、小镇也没新事：不叫模型。"""
         s = self.j.s
         if s.get('ask_follow') and float(s['ask_follow']) == self._last() and not self.j.pending_wish() and all(r in QUIET_WAKE for r in reasons):
             s.pop('ask_follow', None)
@@ -382,11 +382,11 @@ class ChatDecide:
             w = self.j.wish_state() if hasattr(self.j, 'wish_state') else None
             reply = await asyncio.wait_for(self.ask_main(build_ask(turn, w if w and w.get('st') == 'blocked' else None)), 180)
         except Exception as error:  # noqa: BLE001 - 没问成：算一次没等到
-            self.log.debug(f'[鱼缸小镇] 在聊天里问她出错：{error!r}')
+            self.log.debug(f'[鱼缸小镇] 在聊天里问鱼出错：{error!r}')
             reply = None
         finally:
             self.busy = False
-        return self.took(reply, '问她')
+        return self.took(reply, '问鱼')
 
     # --- 主人在说话：附在他这句话的背景里，她回完读「小镇打算」 ------------------------------------------------------------
     def pending_note(self, umo: str) -> str:
@@ -418,7 +418,7 @@ class ChatDecide:
         return True
 
     def replied(self, umo: str, text: str):
-        """on_llm_response：她回主人的这一轮（带「小镇在等你定」的那一轮）回完了。"""
+        """on_llm_response：鱼回主人的这一轮（带「小镇在等你定」的那一轮）回完了。"""
         if not self.watching(umo) or not plan_of(text):
             return                                       # a tool-call step of the same turn: keep waiting (no line by REPLY_WAIT_S = a miss)
         self.piggy, self.busy = None, False

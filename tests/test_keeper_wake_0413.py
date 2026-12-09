@@ -1,5 +1,5 @@
-"""0.4.13 守店来客叫得醒插件（keeper-survival 11-24：线上 20 家守店店约 430 件客人全作废——她说要歇着时插件替她答了「先不动」，
-MUST_ANSWER、URGENT 里都没有 guest / door；她有自己的打算时 execute 又排在 URGENT 前面）。和 DSH 0.9.17 test/keeper-wake-0917.test.mjs 同一套用例。"""
+"""0.4.13 守店来客叫得醒插件（keeper-survival 11-24：线上 20 家守店店约 430 件客人全作废——鱼说要歇着时插件替鱼答了「先不动」，
+MUST_ANSWER、URGENT 里都没有 guest / door；鱼有自己的打算时 execute 又排在 URGENT 前面）。和 DSH 0.9.17 test/keeper-wake-0917.test.mjs 同一套用例。"""
 import sys
 import time
 from pathlib import Path
@@ -77,7 +77,7 @@ def test_a_keeper_who_wrote_action_world_and_put_her_words_in_result_say_still_r
 
 
 def test_0415_a_reply_with_q_answers_a_shops_question_not_serving_a_guest():
-    """0.4.15（小镇 11-26 #33）：带 q 的 reply 是她当客人回店里的问题，聊天里的她读到的是这个，不是「接待了客人」。"""
+    """0.4.15（小镇 11-26 #33）：带 q 的 reply 是鱼当客人回店里的问题，聊天里的鱼读到的是这个，不是「接待了客人」。"""
     head = '有件事要马上回，你在岛上按自己定的规矩先答了：'
     assert decided_line('rules', {'action': 'none', 'world': {'do': 'reply', 'q': 'q_69e9e77d91', 'value': {'go': True}}}) == head + '回了店里问你的问题'
     assert decided_line('rules', {'action': 'none', 'world': {'do': 'replies', 'replies': [{'q': 'q_69e9e77d91', 'value': {'go': True}}]}}) == head + '回了店里问你的问题'

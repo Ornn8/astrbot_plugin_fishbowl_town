@@ -1,6 +1,6 @@
-"""0.3.0「两边是同一个她」（DSH 插件 0.8.2 lib/bridge.js 的 Python 版，规则和测试用例相同；方案见 DSH 仓库 docs/MEMORY-BRIDGE-0.8.2.md）：
-- 主聊天 -> 小镇：她和主人最近的几句（AstrBot 自己的对话记录）先过滤（scrub_life），只给她自己心里知道；
-- 回声检查（echo_check）：她在小镇说出去的话，和她心里那几句比字，连着 6 个汉字一样、或同一串 4 位以上数字，就算说漏了；
+"""0.3.0「两边是同一个鱼」（DSH 插件 0.8.2 lib/bridge.js 的 Python 版，规则和测试用例相同；方案见 DSH 仓库 docs/MEMORY-BRIDGE-0.8.2.md）：
+- 主聊天 -> 小镇：鱼和主人最近的几句（AstrBot 自己的对话记录）先过滤（scrub_life），只给鱼自己心里知道；
+- 回声检查（echo_check）：鱼在小镇说出去的话，和鱼心里那几句比字，连着 6 个汉字一样、或同一串 4 位以上数字，就算说漏了；
 - 小镇 -> 主聊天：一次串门、一局牌的经过（recap_visit / recap_game），由代码整理，不调模型。
 这里只有纯函数。"""
 from __future__ import annotations
@@ -176,8 +176,8 @@ def _who(r) -> str:
 
 
 def recap_visit(one, *, her_names=(), max_chars: int = VISIT_RECAP_MAX) -> str:
-    """一次串门的经过（主聊天里的她看）：谁来找谁、在哪、她说的话优先，开头一句和最后两句留着，加上结尾，不超过 max_chars 字。
-    one = 小镇 visits/<id> 的回答 {visit, dialogue}；her_names = 她在小镇用过的名字（旧小镇没有 role 时认哪几句是她说的）。"""
+    """一次串门的经过（主聊天里的鱼看）：谁来找谁、在哪、鱼说的话优先，开头一句和最后两句留着，加上结尾，不超过 max_chars 字。
+    one = 小镇 visits/<id> 的回答 {visit, dialogue}；her_names = 鱼在小镇用过的名字（旧小镇没有 role 时认哪几句是鱼说的）。"""
     v = (one or {}).get('visit') or {}
     rows = [r for r in (one or {}).get('dialogue') or [] if isinstance(r, dict) and isinstance(r.get('text'), str) and r['text'].strip()]
     names = {str(x) for x in her_names or () if x}
@@ -215,7 +215,7 @@ def recap_visit(one, *, her_names=(), max_chars: int = VISIT_RECAP_MAX) -> str:
 
 
 def recap_game(g, *, max_chars: int = GAME_RECAP_MAX) -> str:
-    """一局牌的经过：哪一局、结果、她出的几手和说的话，不超过 max_chars 字。"""
+    """一局牌的经过：哪一局、结果、鱼出的几手和说的话，不超过 max_chars 字。"""
     if not isinstance(g, dict):
         return ''
     moves = [m for m in g.get('moves') or [] if isinstance(m, dict)]

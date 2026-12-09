@@ -230,7 +230,7 @@ def test_visit_target_is_a_real_id_or_her_name_never_the_placeholder():
     for role in ('execute', ''):
         text = build_turn_prompt(turn, wish='去找鱼圆串门', wish_own=True, role=role)
         assert '"target": "fish_id"' not in text
-        assert '名单里没有的鱼，直接写她的名字' in text
+        assert '名单里没有的鱼，直接写鱼的名字' in text
 
 
 # --- 0.4.5：小镇到了她自己定的时间来叫她（reasons 里有 'wake'）：一定是她的模型来定 -----------------------------------------------

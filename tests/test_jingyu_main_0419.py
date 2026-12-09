@@ -1,5 +1,5 @@
 """0.4.19 main.py 里鲸遇那几处，用真的 AstrBot 装饰器跑（要 AstrBot 源码和它的依赖：F:/Olivia/ClaudeWork/astrbot-src + astrbot-venv，
-或者环境变量 ASTRBOT_SRC 指到源码；没有就整个文件跳过）：问她不发出去不写对话、一天刷几次告诉小镇和提示、工具和命令。
+或者环境变量 ASTRBOT_SRC 指到源码；没有就整个文件跳过）：问鱼不发出去不写对话、一天刷几次告诉小镇和提示、工具和命令。
 跑法：F:/Olivia/ClaudeWork/astrbot-venv/Scripts/python.exe -m pytest tests/test_jingyu_main_0419.py（在插件目录里，PYTHONPATH=.）。"""
 import asyncio
 import json

@@ -1,4 +1,4 @@
-"""0.4.18（主人 11-28：朋友叫她的回合当场办，不被「两小时内只想一次」挡掉；和 DSH 0.9.22 test/friend-call-0922 同一套）。"""
+"""0.4.18（主人 11-28：朋友叫鱼的回合当场办，不被「两小时内只想一次」挡掉；和 DSH 0.9.22 test/friend-call-0922 同一套）。"""
 import asyncio
 import sys
 from pathlib import Path

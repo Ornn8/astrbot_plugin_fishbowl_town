@@ -1,5 +1,5 @@
-"""核心循环（DSH 插件 runner.js 的 Python 版）：长轮询小镇的回合 -> 交给她的模型回答 -> 时限内交回；每分钟读一次事件。
-不认识 AstrBot：她的模型（ask）、告诉主人（tell / notify）都是传进来的，测试里换成假的。"""
+"""核心循环（DSH 插件 runner.js 的 Python 版）：长轮询小镇的回合 -> 交给鱼的模型回答 -> 时限内交回；每分钟读一次事件。
+不认识 AstrBot：鱼的模型（ask）、告诉主人（tell / notify）都是传进来的，测试里换成假的。"""
 from __future__ import annotations
 
 import asyncio
@@ -62,16 +62,16 @@ def isle_said(ask: str, a) -> str:
         out = f'{head}没写站（原地歇着）'
     else:
         c = w.get('choice') if isinstance(w.get('choice'), str) else ''
-        out = f"{head}{WAKE_SAID.get(c, '叫醒她的事：' + (c[:8] or '没写'))}"
+        out = f"{head}{WAKE_SAID.get(c, '叫醒鱼的事：' + (c[:8] or '没写'))}"
     note = f"（{str(a['note'])[:40]}）" if a.get('note') else ''
     return out + note
 
 
-WAKE_SAID = {'keep': '照原来的打算往下走', 'plan': '换了打算', 'answer': '回了叫醒她的事', 'say': '说了一句'}
+WAKE_SAID = {'keep': '照原来的打算往下走', 'plan': '换了打算', 'answer': '回了叫醒鱼的事', 'say': '说了一句'}
 
 
 def again_prompt(prompt: str, said: str, correction: str) -> str:
-    """每次调模型都是新的一问：追问时把她刚才的回答一起带上。"""
+    """每次调模型都是新的一问：追问时把鱼刚才的回答一起带上。"""
     return f"{prompt}\n\n【你刚才的回答】\n{str(said or '').strip()[:2000]}\n\n{correction}"
 
 
@@ -184,7 +184,7 @@ class Runner:
                 s = j.skip(turn, self.quiet(), j.pending_wish())
                 if s:   # 她说了要歇着、勿扰时段、没什么可做的：插件替她答「先不动」，不调模型
                     await self._post(tid, json.dumps({'action': 'none', 'next_wake': s['minutes']}), turn, received)
-                    self.log.info(f"拿主意的回合 {tid} 没叫她（{s['why']}）")
+                    self.log.info(f"拿主意的回合 {tid} 没叫鱼（{s['why']}）")
                     return
             # 0.4.0：主意由聊天里的她定（chat_decide.py）；这里只照着办 / 急事先答 / 两次没回先替她定，其余插件直接回小镇「过一会儿再叫我」
             route = self.decide.route(turn) if kind == 'agency' and self.decide else None
@@ -193,7 +193,7 @@ class Runner:
                 self.stats['chat_decide'] = self.stats.get('chat_decide', 0) + 1
                 if route.get('quiet'):      # 0.4.14 没新事不叫 B
                     self.stats['quiet_wake'] = self.stats.get('quiet_wake', 0) + 1
-                self.log.info(f"拿主意的回合 {tid}：{'问过她、她没定，小镇也没新事，不叫她的模型，等下次在聊天里问她' if route.get('quiet') else '等聊天里的她定，小镇那边先等一会儿'}")
+                self.log.info(f"拿主意的回合 {tid}：{'问过鱼、鱼没定，小镇也没新事，不叫鱼的模型，等下次在聊天里问鱼' if route.get('quiet') else '等聊天里的鱼定，小镇那边先等一会儿'}")
                 return
             role = (route or {}).get('role', '')
             rules = {'text': j.rules(), 'hold': j.holds()}
@@ -257,7 +257,7 @@ class Runner:
                                               left=lambda: self.left(turn, received), min_s=RETRY_MIN, see=self.see)
                 if r['reads']:
                     self.stats['isle_reads'] = self.stats.get('isle_reads', 0) + r['reads']
-                    self.log.info(f"回合 {tid}：她先查了 {r['reads']} 次岛上的情况{'（没查完就到点了）' if r.get('cut') else ''}")
+                    self.log.info(f"回合 {tid}：鱼先查了 {r['reads']} 次岛上的情况{'（没查完就到点了）' if r.get('cut') else ''}")
                 answer = r['answer']
                 prompt, raw = conv['text'], conv['said'] or raw
             # 0.4.15 程序放宽到 16k：岛上的决定回合交之前照小镇的算法量一下；超了把小镇会说的那句给她、请她删短再交一次（时间够才问；还超就照交，小镇回为什么）
@@ -265,7 +265,7 @@ class Runner:
             if answer is not None and code_lim:
                 why = code_too_long(answer, code_lim)
                 if why and self.left(turn, received) >= RETRY_MIN:
-                    self.log.info(f'回合 {tid}：{why}，请她删短了再交')
+                    self.log.info(f'回合 {tid}：{why}，请鱼删短了再交')
                     try:
                         raw2 = await self._ask(again_prompt(prompt, raw, build_too_long_followup(why)), self.left(turn, received))
                     except Exception:  # noqa: BLE001 - 没答上就照交，小镇回为什么
@@ -290,7 +290,7 @@ class Runner:
                     for f in held:
                         j.held(f)
                     self.stats['held'] += len(held)
-                    self.log.info(f'回合 {tid}：按她的规矩停住了 {len(held)} 件要她点头的事')
+                    self.log.info(f'回合 {tid}：按鱼的规矩停住了 {len(held)} 件要鱼点头的事')
             # 0.3.0 回声检查：她要说出去的话里带出了主聊天里的事（连着 6 个汉字一样 / 同一串数字）：先请她重答，还带着就把那几句去掉
             if answer is not None and secret and not secret['empty']:
                 fmt = 'text' if ((turn.get('packet') or {}).get('reply') or {}).get('format') == 'text' else 'json'
@@ -316,7 +316,7 @@ class Runner:
                             self.on_echo({'kind': kind, 'fixed': fixed, 'n': len(hits)})
                         except Exception:  # noqa: BLE001 - 只是记一笔
                             pass
-                    self.log.info(f"回合 {tid}：她的话带出了主聊天里的事，{'换了个说法' if fixed else '那几句没发'}")
+                    self.log.info(f"回合 {tid}：鱼的话带出了主聊天里的事，{'换了个说法' if fixed else '那几句没发'}")
             if answer is None:
                 self.stats['invalid'] += 1
                 self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（这一步回答读不了，平台按默认走了）')
@@ -416,7 +416,7 @@ class Runner:
             return []
 
     async def _recap_visit(self, ref: str, meet: bool = False):
-        """0.4.10：meet = 岛上路上碰到聊的几句（小镇 isle_meet.py：一次串门，place 'isle'）：记成「路上碰到」，进她的「小镇经过」。"""
+        """0.4.10：meet = 岛上路上碰到聊的几句（小镇 isle_meet.py：一次串门，place 'isle'）：记成「路上碰到」，进鱼的「小镇经过」。"""
         try:
             one = await self.client.visit_lines(ref)
             self.journal.recap(ref, 'meet' if meet else 'visit', recap_visit(one, her_names=[self.her_name()]))
@@ -434,8 +434,8 @@ class Runner:
                 await asyncio.sleep(1)
 
     async def _pass_activity(self, turn: dict, received: float, why: str = 'invalid'):
-        """活动回合（她在码头、小店……的一句话）这次答不上：还有时间就说 unsupported，小镇这句代写，不算她超时。
-        0.4.4 建模回合答不上（她的模型超时、出错、答得读不了）：交 {"skip":true}——这次什么都不盖，插件和小镇都不替她建模，她以后可以再写一次想法。"""
+        """活动回合（鱼在码头、小店……的一句话）这次答不上：还有时间就说 unsupported，小镇这句代写，不算鱼超时。
+        0.4.4 建模回合答不上（鱼的模型超时、出错、答得读不了）：交 {"skip":true}——这次什么都不盖，插件和小镇都不替鱼建模，鱼以后可以再写一次想法。"""
         if is_build(turn) and self.journal is not None:
             try:
                 self.journal.event('build', build_note(turn, why=why))
@@ -446,13 +446,13 @@ class Runner:
         try:
             await self.client.answer(turn['turn_id'], SKIP if is_build(turn) else json.dumps({'unsupported': True}))
             if is_build(turn):
-                self.log.info(f"建模回合 {turn['turn_id']}：她的模型这次没交上，告诉小镇这次不盖")
+                self.log.info(f"建模回合 {turn['turn_id']}：鱼的模型这次没交上，告诉小镇这次不盖")
         except TownError:
             pass
 
     async def _build(self, turn: dict, received: float):
-        """0.4.4 建模回合（build.py）：小镇的建模说明 + 她的想法交给她，她的模型答一次（读不了、太长时时间够就再问一次，和别的回合一样）。
-        只整理格式，不替她补形状；没答上就交 {"skip":true}（handle 外面的 except 也走 _pass_activity）。"""
+        """0.4.4 建模回合（build.py）：小镇的建模说明 + 鱼的想法交给鱼，鱼的模型答一次（读不了、太长时时间够就再问一次，和别的回合一样）。
+        只整理格式，不替鱼补形状；没答上就交 {"skip":true}（handle 外面的 except 也走 _pass_activity）。"""
         tid = turn['turn_id']
         mx = build_max_chars(turn)
         prompt = build_prompt(turn, seconds_left=int(self.left(turn, received)))
@@ -480,7 +480,7 @@ class Runner:
         self._log_turn(turn, answer=r['answer'], spoken='这次不盖' if r.get('skip') else f"交了 {r['shapes']} 个形状", received=received, timeout=False, source='local_model')
         self.stats['answered'] += 1
         self.stats['last_turn_at'] = self.now()
-        self.log.info(f"建模回合 {tid} 已交（{'她这次不盖' if r.get('skip') else str(r['shapes']) + ' 个形状，' + str(r['chars']) + ' 字'}）")
+        self.log.info(f"建模回合 {tid} 已交（{'鱼这次不盖' if r.get('skip') else str(r['shapes']) + ' 个形状，' + str(r['chars']) + ' 字'}）")
 
     # --- 0.4.19 / 0.4.26 鲸遇回合（jingyu.py） -----------------------------------------------------------------------------
     async def _ask_jingyu(self, prompt: str, timeout: float) -> tuple[str, str]:
@@ -497,8 +497,8 @@ class Runner:
         return echo_index(raw, allow=' '.join(str(m.get('content') if isinstance(m, dict) else '') for m in msgs if isinstance(msgs, list)))
 
     async def _jingyu(self, turn: dict, received: float):
-        """鲸遇回合：小镇的鲸遇块 + 怎么写，她带着主聊天的记忆答一段 JSON（jy ≤3 件、phone 照留）；交之前守则 hold、回声检查；
-        答不上就不交（小镇当没事，不回 unsupported）。这一来一回不发给主人、不进对话；结果记一句进她的本子，主人下次开口时她记得。"""
+        """鲸遇回合：小镇的鲸遇块 + 怎么写，鱼带着主聊天的记忆答一段 JSON（jy ≤3 件、phone 照留）；交之前守则 hold、回声检查；
+        答不上就不交（小镇当没事，不回 unsupported）。这一来一回不发给主人、不进对话；结果记一句进鱼的本子，主人下次开口时鱼记得。"""
         tid, j = turn['turn_id'], self.journal
         rules = {'text': j.rules(), 'hold': j.holds()}
         names = names_in_turn(turn)
@@ -513,7 +513,7 @@ class Runner:
         if r['answer'] is None:
             self.stats['invalid'] += 1
             self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（鲸遇回合回答读不了，未提交）')
-            self.log.info(f"鲸遇回合 {tid} 的回答读不了（{r['why']}），不交（小镇当她这次没刷）")
+            self.log.info(f"鲸遇回合 {tid} 的回答读不了（{r['why']}），不交（小镇当鱼这次没刷）")
             return
         answer = r['answer']
         if rules['hold']:    # 她要先停住的事（新拍的照片、约见面）：请她重答一次，还写着就插件拿掉；停住的事记给和主人聊天的她
@@ -533,7 +533,7 @@ class Runner:
                 for f in held:
                     j.held(f)
                 self.stats['held'] += len(held)
-                self.log.info(f'回合 {tid}：按她的规矩停住了 {len(held)} 件要她点头的事')
+                self.log.info(f'回合 {tid}：按鱼的规矩停住了 {len(held)} 件要鱼点头的事')
         if secret and not secret['empty']:   # 回声检查：她写给别的鱼的话里带出了主聊天里的事（带着对话问她时尤其要紧）
             hits, clean = echo_check(answer, secret, fmt='json')
             if hits:
@@ -557,7 +557,7 @@ class Runner:
                         self.on_echo({'kind': 'jingyu', 'fixed': fixed, 'n': len(hits)})
                     except Exception:  # noqa: BLE001 - 只是记一笔
                         pass
-                self.log.info(f"回合 {tid}：她的话带出了主聊天里的事，{'换了个说法' if fixed else '那几句没发'}")
+                self.log.info(f"回合 {tid}：鱼的话带出了主聊天里的事，{'换了个说法' if fixed else '那几句没发'}")
         if self.left(turn, received) + MARGIN <= 0:
             self.stats['late'] += 1
             self._log_turn(turn, received=received, timeout=True, source='timeout_default', spoken='（鲸遇回合超时未提交）')
@@ -705,7 +705,7 @@ class Runner:
                                 pass
                     line = None
             if line and kind == 'decided':
-                self.log.info(f"[鱼缸小镇] 小镇替她定的事：{line.replace('· 小镇替她定的事', '', 1)}")   # 0.4.18：只记日志，不叫她开口
+                self.log.info(f"[鱼缸小镇] 小镇替鱼定的事：{line.replace('· 小镇替鱼定的事', '', 1)}")   # 0.4.18：只记日志，不叫她开口
             if line and not ev.is_quiet(it):
                 tag = ev.FRESH_TAG.get(kind, '')
                 j.event(kind, ev.no_money(line) if tag else line, tag)
@@ -732,7 +732,7 @@ class Runner:
             await asyncio.sleep(EVENTS_EVERY)
 
     async def _pull_at_start(self):
-        """刚上线：请小镇给她一个拿主意的回合（她在歇着、勿扰时段就不叫）。小镇要等她第一次轮询以后才算她连上了。"""
+        """刚上线：请小镇给鱼一个拿主意的回合（鱼在歇着、勿扰时段就不叫）。小镇要等鱼第一次轮询以后才算鱼连上了。"""
         for _ in range(30):
             if self.stats['connected'] or not self.running:
                 break

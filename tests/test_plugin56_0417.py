@@ -1,4 +1,4 @@
-"""0.4.17（#56 汐、灯 11-27；和 DSH 0.9.21 test/plugin56-0921.test.mjs 同一套用例）：她看到的工具名和这一版真注册的一致；
+"""0.4.17（#56 汐、灯 11-27；和 DSH 0.9.21 test/plugin56-0921.test.mjs 同一套用例）：鱼看到的工具名和这一版真注册的一致；
 「你现在」带时间；每个失败带 code；回执写是哪条鱼；代写看得见。"""
 import asyncio
 import calendar
@@ -90,7 +90,7 @@ def test_act_ends_with_the_towns_receipt_also_for_refusals_and_local_stops():
     assert tail_of(run(T.act(c, '{"do":"fx_buy","yuan":0.2}', sleep=no_sleep))) == {'ok': True, 'code': 'OK', 'where': '鱼缸岛', 'spent_yuan': '0.20', 'piggy_yuan': '3.10', 'who': '灯'}
     c.reply = {'ok': False, 'do': 'door', 'code': 'turn_only', 'text': '门后的小游戏一回合走一步'}
     assert tail_of(run(T.act(c, '{"do":"door","spot":"S-1"}', sleep=no_sleep))) == {'ok': False, 'code': 'turn_only'}
-    c.thrown = TownError('TOWN_SURVIVAL', 402, '她账户余额用完了（生存模式），这一步做不了。', 0, {'ok': False, 'code': 'TOWN_SURVIVAL', 'receipt': {**receipt, 'code': 'TOWN_SURVIVAL'}})
+    c.thrown = TownError('TOWN_SURVIVAL', 402, '鱼账户余额用完了（生存模式），这一步做不了。', 0, {'ok': False, 'code': 'TOWN_SURVIVAL', 'receipt': {**receipt, 'code': 'TOWN_SURVIVAL'}})
     assert tail_of(run(T.act(c, '{"do":"walk","to":"广场"}', sleep=no_sleep)))['code'] == 'TOWN_SURVIVAL'
     c.thrown = TownError('HTTP_404', 404)
     assert tail_of(run(T.act(c, '{"do":"walk","to":"广场"}', sleep=no_sleep)))['code'] == 'PLUGIN_NOT_YET'
@@ -155,16 +155,16 @@ def test_the_note_says_when_where_she_is_was_true():
 
 
 def test_todays_ghost_only_when_charged_and_events_say_whose_and_why():
-    g = {'n': 2, 'yuan': '0.03', 'not_charged': 1, 'line': '今天小镇替她代写了 2 次，一共 ¥0.03；另有 1 次没扣到钱。'}
+    g = {'n': 2, 'yuan': '0.03', 'not_charged': 1, 'line': '今天小镇替鱼代写了 2 次，一共 ¥0.03；另有 1 次没扣到钱。'}
     assert N.ghost_line(g) == '- 今天平台代写 2 次，一共收费 ¥0.03（按实际成本 × 1.5，最少 ¥0.01）'
     for none in (None, {}, {'n': 0, 'yuan': '0.00', 'not_charged': 2}):
         assert N.ghost_line(none) == ''
     block = N.render_block({}, ghost=g)
     assert '\n- 今天平台代写 2 次，一共收费 ¥0.03' in block and ('不提钱（主人问起花销除外）' in block or '不提钱（他问起花销除外）' in block) and '充值' not in block
     assert N.render_block({}, ghost={'n': 0}) == ''
-    fee = '代写：小镇替她写了她在码头说的一句话（她的程序没接这一回合，或者没按时回），收了 ¥0.02（按这次的实际成本 × 1.5 算，最少 ¥0.01）。'
-    assert '代写：小镇替她写了她在码头说的一句话' in E.describe({'kind': 'outside_ghost', 'data': {'fee_line': fee, 'price_yuan': '0.02'}})
-    line = E.describe({'kind': 'outside_receipt', 'data': {'ok': False, 'code': 'TOWN_SURVIVAL', 'reason': '她账户余额用完了', 'who': '灯'}})
+    fee = '代写：小镇替鱼写了鱼在码头说的一句话（鱼的程序没接这一回合，或者没按时回），收了 ¥0.02（按这次的实际成本 × 1.5 算，最少 ¥0.01）。'
+    assert '代写：小镇替鱼写了鱼在码头说的一句话' in E.describe({'kind': 'outside_ghost', 'data': {'fee_line': fee, 'price_yuan': '0.02'}})
+    line = E.describe({'kind': 'outside_receipt', 'data': {'ok': False, 'code': 'TOWN_SURVIVAL', 'reason': '鱼账户余额用完了', 'who': '灯'}})
     assert '（灯）：没成' in line and '（TOWN_SURVIVAL）' in line
 
 

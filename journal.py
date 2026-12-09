@@ -1,5 +1,5 @@
-"""她在小镇的本子（DSH 插件 journal.js + schedule.js 的 Python 版）：小镇那边拿的主意、小镇传回来的事、主人托的话、守则、
-先停住的事、她自己定的作息。存成插件数据目录里的一个 JSON 文件。"""
+"""鱼在小镇的本子（DSH 插件 journal.js + schedule.js 的 Python 版）：小镇那边拿的主意、小镇传回来的事、主人托的话、守则、
+先停住的事、鱼自己定的作息。存成插件数据目录里的一个 JSON 文件。"""
 from __future__ import annotations
 
 import json
@@ -74,7 +74,7 @@ def clock(ts: float) -> str:
 
 
 def go_args(plan: str = '', wish: str = '') -> tuple:
-    """0.4.25 fishbowl_town_go 的两个参数 -> (存下的打算, 是不是她自己的, 主人同时说的话)：plan 一律留着当她自己的打算，主人的话另记。"""
+    """0.4.25 fishbowl_town_go 的两个参数 -> (存下的打算, 是不是鱼自己的, 主人同时说的话)：plan 一律留着当鱼自己的打算，主人的话另记。"""
     plan_in, wish_in = (plan or '').strip(), (wish or '').strip()
     own = bool(plan_in)
     text = (plan_in or wish_in or '主人想让你去小镇玩')[:200]
@@ -82,8 +82,8 @@ def go_args(plan: str = '', wish: str = '') -> tuple:
 
 
 def wish_receipt(e: dict, kept: bool = False) -> str:
-    """0.4.14（C）：拿主意时她手上有打算，那一回合给聊天里的她看的一句。办了：「照你说的：…」；办不成：「你想「…」，没办成：原因（，打算还留着）」。
-    别的（她自己改了主意、没写办没办）-> ''，照旧写「你在小镇定了」。"""
+    """0.4.14（C）：拿主意时鱼手上有打算，那一回合给聊天里的鱼看的一句。办了：「照你说的：…」；办不成：「你想「…」，没办成：原因（，打算还留着）」。
+    别的（鱼自己改了主意、没写办没办）-> ''，照旧写「你在小镇定了」。"""
     if not isinstance(e, dict) or not e.get('wish'):
         return ''
     own = bool(e.get('wish_own'))
@@ -202,7 +202,7 @@ class Journal:
 
     # --- 小镇那边拿的主意、小镇传回来的事 -------------------------------------------------------------------------------
     def decision(self, a: dict, wish: dict | None = None):
-        """wish（0.4.14）= 这一回合带进去的打算 {ts, verdict: 'done' | 'blocked' | '', why}（runner 读她回答里的 "wish" 字段、「办不了：」）。"""
+        """wish（0.4.14）= 这一回合带进去的打算 {ts, verdict: 'done' | 'blocked' | '', why}（runner 读鱼回答里的 "wish" 字段、「办不了：」）。"""
         d = {'kind': 'decision', 'action': str(a.get('action') or 'none'), 'game': str(a.get('game') or ''), 'target': str(a.get('target') or ''),
              'place': str(a.get('place') or ''), 'note': short(a.get('note'), 120), 'intent': short(a.get('intent') or a.get('want'), 120),
              'say': short(a.get('say'), 120), 'next_wake': a.get('next_wake') if isinstance(a.get('next_wake'), int) else None}
@@ -247,8 +247,8 @@ class Journal:
         self.save()
 
     def auto_moves(self, ref: str, missed):
-        """0.4.18（#56 下一轮）：小镇在她下一步的回合里说了前面哪几手是它按默认替她走的（packet.missed：cause / purpose / move），
-        按顺序记进这一局的出手，标成「小镇代打」——翻记录时分得清哪几手不是她出的。没答上的手数照旧由 miss / lost 记。"""
+        """0.4.18（#56 下一轮）：小镇在鱼下一步的回合里说了前面哪几手是它按默认替鱼走的（packet.missed：cause / purpose / move），
+        按顺序记进这一局的出手，标成「小镇代打」——翻记录时分得清哪几手不是鱼出的。没答上的手数照旧由 miss / lost 记。"""
         if not ref or not isinstance(missed, list) or not missed:
             return
         g = self._table(str(ref))
@@ -266,7 +266,7 @@ class Journal:
         self.save()
 
     def table(self, ref: str) -> dict | None:
-        """一局打完时：note = 跟在结果后面的半句，moves = 那边替她出的每一手（一行）。没记过这局就 None。"""
+        """一局打完时：note = 跟在结果后面的半句，moves = 那边替鱼出的每一手（一行）。没记过这局就 None。"""
         g = (self.s.get('tables') or {}).get(str(ref or ''))
         if not g or not (g['moves'] or g['miss']):
             return None
@@ -361,13 +361,13 @@ class Journal:
         for e in self.s['journal'][:n]:
             rc = wish_receipt(e) if e['kind'] == 'decision' else ''
             if rc:
-                body = re.sub(r'^照你说的', '照她说的', re.sub(r'^主人想让你', '你想让她', re.sub(r'^你想', '她想', rc)))
+                body = re.sub(r'^照你说的', '照鱼说的', re.sub(r'^主人想让你', '你想让鱼', re.sub(r'^你想', '鱼想', rc)))
             elif e['kind'] == 'decision':
                 body = describe_decision(e, '在小镇定了')
             elif e['kind'] == 'wish':
-                body = f"她跟你说想：「{e['text']}」" + (f"（你说：「{e['owner']}」）" if e.get('owner') else '') if e.get('own') else f"你跟她说：「{e['text']}」"
+                body = f"鱼跟你说想：「{e['text']}」" + (f"（你说：「{e['owner']}」）" if e.get('owner') else '') if e.get('own') else f"你跟鱼说：「{e['text']}」"
             else:
-                body = re.sub(r'^你', '她', e['text'])
+                body = re.sub(r'^你', '鱼', e['text'])
             out.append(f"{clock(e['ts'])} {body}")
         return out
 
@@ -385,7 +385,7 @@ class Journal:
             self._add({'kind': 'wish', 'text': t, **({'own': True} if own else {}), **({'owner': o} if o else {})})
 
     def wish_owner(self) -> str:
-        """0.4.25：她自己的打算之外主人同时说的话（没有 = ''）。"""
+        """0.4.25：鱼自己的打算之外主人同时说的话（没有 = ''）。"""
         w = self.s.get('wish') or {}
         return (w.get('own') and w.get('owner')) or ''
 
@@ -406,7 +406,7 @@ class Journal:
         return {**w, 'own': bool(w.get('own')), 'st': 'blocked' if w.get('st') == 'blocked' else 'pending'}
 
     def wish_pulled(self, ts: float, ok: bool = True, retry_s: float = 0):
-        """0.4.14（没新事不叫 B）：插件自己请小镇叫她一次：记下请过了 / 下次什么时候再请。"""
+        """0.4.14（没新事不叫 B）：插件自己请小镇叫鱼一次：记下请过了 / 下次什么时候再请。"""
         w = self.s.get('wish')
         if not w or w.get('ts') != ts:
             return
@@ -420,7 +420,7 @@ class Journal:
 
     # --- 0.4.14（D）主聊天里刚做的事 -----------------------------------------------------------------------------------------
     def pin(self, text: str, eta_min: float = 0, src: str = ''):
-        """她在主聊天里用岛上工具刚做成的事。eta_min：要走多久（到了就松开）；没有 = 当场办完的，带进一个回合就松开。src：日记里那一条。"""
+        """鱼在主聊天里用岛上工具刚做成的事。eta_min：要走多久（到了就松开）；没有 = 当场办完的，带进一个回合就松开。src：日记里那一条。"""
         t = short(text, 80)
         if not t:
             return
@@ -507,7 +507,7 @@ class Journal:
 
     # --- 她自己的作息（每次拿主意时她定接下来几个小时；主人可以定勿扰时段） -------------------------------------------------
     def skip(self, turn: dict, quiet=None, wish: str = '') -> dict | None:
-        """拿主意的回合来了：要不要叫她的模型。-> None（叫她）或 {why, minutes}（插件替她答「先不动」，不调模型）。"""
+        """拿主意的回合来了：要不要叫鱼的模型。-> None（叫鱼）或 {why, minutes}（插件替鱼答「先不动」，不调模型）。"""
         t = self.now()
         reasons = [str(r) for r in (turn.get('packet') or {}).get('reasons') or []] or None
         if reasons and 'pulled' in reasons:
@@ -521,7 +521,7 @@ class Journal:
         w = self.s['wake']
         rest = (w['at'] - t) / 60 if w.get('at') and t < w['at'] - 60 else 0
         if rest:
-            return {'why': f"她说要{'「' + w['doing'] + '」' if w.get('doing') else '歇一会儿'}，{int(rest) + 1} 分钟后再醒", 'minutes': clamp_min(rest)}
+            return {'why': f"鱼说要{'「' + w['doing'] + '」' if w.get('doing') else '歇一会儿'}，{int(rest) + 1} 分钟后再醒", 'minutes': clamp_min(rest)}
         if reasons and all(r in IDLE_REASONS for r in reasons):
             return {'why': f"没什么可做的（{'、'.join(reasons)}）", 'minutes': self.wake_after(w.get('minutes') or 120, quiet)}
         return None
@@ -534,9 +534,9 @@ class Journal:
         return m
 
     def settle(self, obj: dict, quiet=None, isle: str = '') -> dict:
-        """她答完拿主意：把她定的作息加上主人的勿扰时段，写回答案，记下下次醒的时间。
-        0.4.10 isle = 'plan' | 'wake'（岛上的计划回合 / 短唤醒，isle.isle_ask_of）：什么时候再问她由小镇按她的几站定（主人的勿扰时段、最短间隔小镇照算），
-        答案原样交回（不加 next_wake、不改 plan.hours、不动 stops）；这里只记下她打算干嘛。没写站、自己写了 next_wake 的，记下她要歇到什么时候。"""
+        """鱼答完拿主意：把鱼定的作息加上主人的勿扰时段，写回答案，记下下次醒的时间。
+        0.4.10 isle = 'plan' | 'wake'（岛上的计划回合 / 短唤醒，isle.isle_ask_of）：什么时候再问鱼由小镇按鱼的几站定（主人的勿扰时段、最短间隔小镇照算），
+        答案原样交回（不加 next_wake、不改 plan.hours、不动 stops）；这里只记下鱼打算干嘛。没写站、自己写了 next_wake 的，记下鱼要歇到什么时候。"""
         if isle:
             w = obj.get('wake') if isinstance(obj.get('wake'), dict) else None
             p = w['plan'] if w and isinstance(w.get('plan'), dict) else obj['plan'] if isinstance(obj.get('plan'), dict) else {}

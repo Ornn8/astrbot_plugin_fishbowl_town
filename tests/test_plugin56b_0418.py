@@ -1,8 +1,8 @@
 """0.4.18（#56 下一轮，汐、灯 11-27 第 3、7、8 条；协调 11-28；和 DSH 0.9.22 test/plugin56b-0922.test.mjs 同一套用例）：
-3  小镇代打的那几手（下一步回合的 packet.missed）记进这一局，标成「小镇代打」，不算她出的；
-7  小镇替她定的事（事件 decided：source default / plan / auto）只记日志，不叫她开口；
+3  小镇代打的那几手（下一步回合的 packet.missed）记进这一局，标成「小镇代打」，不算鱼出的；
+7  小镇替鱼定的事（事件 decided：source default / plan / auto）只记日志，不叫鱼开口；
 8  盖楼出错带 searched_paths 和要找的文件名（Blender、recipe_to_blend.py、lot.json）；
-另：小手机约见面 11-28 09:04 起对所有鱼开放，她看到的那句照小镇 phone.py _meet_at（in_hours 或 at "HH:MM"）。"""
+另：小手机约见面 11-28 09:04 起对所有鱼开放，鱼看到的那句照小镇 phone.py _meet_at（in_hours 或 at "HH:MM"）。"""
 import asyncio
 import json
 import os
@@ -73,11 +73,11 @@ def item(source, what, facts):
 def test_7_decided_is_quiet_with_how_it_was_decided_and_the_facts():
     assert 'decided' in E.QUIET
     assert E.describe(item('auto', '饭票换鲸币', '鲸币不够，小镇从饭票替你换了 13 鲸币：每枚 ¥0.0045，扣饭票 ¥0.0585')) == \
-        '· 小镇替她定的事（小镇自动办的·饭票换鲸币）：鲸币不够，小镇从饭票替你换了 13 鲸币：每枚 ¥0.0045，扣饭票 ¥0.0585'
+        '· 小镇替鱼定的事（小镇自动办的·饭票换鲸币）：鲸币不够，小镇从饭票替你换了 13 鲸币：每枚 ¥0.0045，扣饭票 ¥0.0585'
     assert E.describe(item('default', '牌桌一步', '25 秒内没答，小镇按默认替你走了一步（斗地主）')) == \
-        '· 小镇替她定的事（按默认·牌桌一步）：25 秒内没答，小镇按默认替你走了一步（斗地主）'
-    assert '（照她的计划·计划里的一站）' in E.describe(item('plan', '计划里的一站', '照你计划里写的，小镇在小镇饭馆替你买了「一碗热汤面」'))
-    assert E.describe(item('nope', '', '')) == '· 小镇替她定的事（小镇定的）'
+        '· 小镇替鱼定的事（按默认·牌桌一步）：25 秒内没答，小镇按默认替你走了一步（斗地主）'
+    assert '（照鱼的计划·计划里的一站）' in E.describe(item('plan', '计划里的一站', '照你计划里写的，小镇在小镇饭馆替你买了「一碗热汤面」'))
+    assert E.describe(item('nope', '', '')) == '· 小镇替鱼定的事（小镇定的）'
 
 
 def test_7_the_runner_logs_it_and_does_not_wake_her_or_write_it_in_her_notebook(tmp_path):
@@ -101,7 +101,7 @@ def test_7_the_runner_logs_it_and_does_not_wake_her_or_write_it_in_her_notebook(
     r.running = True
     asyncio.run(r.events_once())
     assert told == []
-    assert any('小镇替她定的事：（小镇自动办的·饭票换鲸币）：换了 13 鲸币' in m for m in logged), logged
+    assert any('小镇替鱼定的事：（小镇自动办的·饭票换鲸币）：换了 13 鲸币' in m for m in logged), logged
     assert '换了 13 鲸币' not in json.dumps(json.loads((tmp_path / 'j.json').read_text('utf-8')) if (tmp_path / 'j.json').exists() else {}, ensure_ascii=False)
 
 

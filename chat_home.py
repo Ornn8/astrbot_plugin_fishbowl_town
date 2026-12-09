@@ -1,9 +1,9 @@
-"""她的「家」：主人和她的私聊（owner_umo）。0.2.0（主人 11-17：不少用户把小镇的会话和自己聊天的分开，说小镇里的是「分身」）。
+"""鱼的「家」：主人和鱼的私聊（owner_umo）。0.2.0（主人 11-17：不少用户把小镇的会话和自己聊天的分开，说小镇里的是「分身」）。
 
 AstrBot 认得出私聊（FriendMessage）和管理员（is_admin = 主人），所以比 DSH 版简单：
-  - 还没绑定：主人第一次在私聊里跟她说话，那个私聊就是她的家（自动认的）；
+  - 还没绑定：主人第一次在私聊里跟鱼说话，那个私聊就是鱼的家（自动认的）；
   - 自动认的家，主人 2 天没在那儿说话、却在另一个私聊里 2 天内说了 3 句以上：家搬过去（最多 12 小时一次）；
-  - 主人自己 /town bind，或者她在主人说了以后用 fishbowl_town_here 搬的：手动的，自动纠正不再动它。
+  - 主人自己 /town bind，或者鱼在主人说了以后用 fishbowl_town_here 搬的：手动的，自动纠正不再动它。
 群聊、别人的私聊都不算。这里只记时间和聊天的 id，不记内容。
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ class ChatHome:
         return seen[-1] if seen else 0.0
 
     def decide(self, current: str, how: str, umo: str) -> str | None:
-        """主人刚在私聊 ``umo`` 里说了话：她的家该换成哪个聊天（None = 不换）。``how``：现在的家是 auto / manual / ''。"""
+        """主人刚在私聊 ``umo`` 里说了话：鱼的家该换成哪个聊天（None = 不换）。``how``：现在的家是 auto / manual / ''。"""
         if not umo:
             return None
         if not current:

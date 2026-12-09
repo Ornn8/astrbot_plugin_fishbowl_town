@@ -1,5 +1,5 @@
 """0.4.4 建模回合（和 DSH 0.9.7 test/build.test.mjs 同一套用例；主人 11-21「建模回合加上吧，插件说明里面记得弄」）：
-轮询写 kinds=activity,build；建模回合用回合自己的时限（120 秒）、最多 8000 字；她的模型没答上就交 {"skip":true}，不替她建模。"""
+轮询写 kinds=activity,build；建模回合用回合自己的时限（120 秒）、最多 8000 字；鱼的模型没答上就交 {"skip":true}，不替鱼建模。"""
 import asyncio
 import json
 import sys

@@ -1,4 +1,4 @@
-"""0.4.3 她住在鱼缸岛上（主人 11-21：每条鱼都搬到岛上住；老镇——鱼缸小镇——这周照常，11 月 28 日关门；岛上的路是真的，
+"""0.4.3 鱼住在鱼缸岛上（主人 11-21：每条鱼都搬到岛上住；老镇——鱼缸小镇——这周照常，11 月 28 日关门；岛上的路是真的，
 去哪都要走过去，到了才能做那儿的事；「主人不能操控自己鱼」；岛上一律用鲸币）。和 DSH 插件 lib/old-town.js 同一套话。
 能用小镇自己的就用小镇的（回合里的 packet.isle 和处境、status 的 isle {open, here, hint}、now_line）；插件只补「住在岛上、路要走、
 老镇哪天关」这几句，岛上以后加的东西（约好地点和时间的事……）跟着小镇的话走，不用再发插件。"""
@@ -20,7 +20,7 @@ OLD_NEW = OLD_ACTIONS - {'cancel', 'leave', 'club_leave', 'visit', 'arcade'}
 ISLE_HOME = '你住在鱼缸岛上。岛上去哪都得走过去（多远、几分钟，小镇会写给你），到了才能做那儿的事；约了地方就早点动身。'
 CLOSED = '老镇（鱼缸小镇）关了，这一块去不了了。'
 CLOSED_HER = CLOSED + '你住在鱼缸岛上：岛上想去哪、做什么，用「去小镇」写下你的打算就行。'
-CLOSED_OWNER = CLOSED + '她住在鱼缸岛上，岛上去哪、做什么由她自己定；想让她去哪儿，就在聊天里跟她说。'
+CLOSED_OWNER = CLOSED + '鱼住在鱼缸岛上，岛上去哪、做什么由鱼自己定；想让鱼去哪儿，就在聊天里跟鱼说。'
 
 
 def old_town_open(now: float | None = None) -> bool:
@@ -33,7 +33,7 @@ def _packet(turn) -> dict:
 
 
 def on_isle(turn) -> bool:
-    """这一回合她在鱼缸岛上（小镇带了 packet.isle）。"""
+    """这一回合鱼在鱼缸岛上（小镇带了 packet.isle）。"""
     return isinstance(_packet(turn).get('isle'), dict)
 
 
@@ -62,11 +62,11 @@ def isle_status_line(st) -> str:
     if not isinstance(i, dict):
         return ''
     if i.get('open') is False:
-        return '鱼缸岛：这会儿没对她开放'
+        return '鱼缸岛：这会儿没对鱼开放'
     if i.get('here') is True:
-        return '鱼缸岛：她在岛上'
+        return '鱼缸岛：鱼在岛上'
     if i.get('here') is False:
-        return '鱼缸岛：她这会儿不在岛上'
+        return '鱼缸岛：鱼这会儿不在岛上'
     return ''
 
 
@@ -74,7 +74,7 @@ IDLE_NOW = re.compile(r'^在家歇着')
 
 
 def now_with_isle(st) -> str:
-    """「你现在」那一句：小镇的 now_line；她在岛上、now_line 只是老镇那句「在家歇着，没在镇上哪个地方」时，说她在鱼缸岛上。"""
+    """「你现在」那一句：小镇的 now_line；鱼在岛上、now_line 只是老镇那句「在家歇着，没在镇上哪个地方」时，说鱼在鱼缸岛上。"""
     line = str((st or {}).get('now_line') or '').strip() if isinstance(st, dict) else ''
     i = st.get('isle') if isinstance(st, dict) else None
     if isinstance(i, dict) and i.get('here') is True and (not line or IDLE_NOW.match(line)):

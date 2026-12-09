@@ -1,5 +1,5 @@
-"""主人跟她聊天时，悄悄带上几行「小镇近况」（DSH 插件 town-context.js 的 Python 版）。
-- 主人隔了 3 小时再开口（或插件刚启动）：完整的一段（约好的事、谁想她了、朋友、你现在在哪、在问主人的事……）；
+"""主人跟鱼聊天时，悄悄带上几行「小镇近况」（DSH 插件 town-context.js 的 Python 版）。
+- 主人隔了 3 小时再开口（或插件刚启动）：完整的一段（约好的事、谁想鱼了、朋友、你现在在哪、在问主人的事……）；
 - 上次放过之后小镇里刚发生的事（打完的牌、串门、照片、送东西）：主人下一次开口时补一小段（两次之间至少 10 分钟）；
 - 「你现在：在哪、在干什么」：变了就放，没变 30 分钟提醒一次。
 这些附在主人那条消息后面，AstrBot 会把它存进对话历史，所以内容没变就不重复放。"""
@@ -175,7 +175,7 @@ class TownNote:
         return self.journal.recaps_since(since, RECAPS)
 
     async def for_turn(self, key: str) -> str:
-        """主人这一句要不要附上、附什么：'' = 不附。0.4.0：小镇在等她拿主意（chat_decide 的 pending_note）就附在后面，她回他时顺手定。"""
+        """主人这一句要不要附上、附什么：'' = 不附。0.4.0：小镇在等鱼拿主意（chat_decide 的 pending_note）就附在后面，鱼回他时顺手定。"""
         out = await self._for_turn(key)
         ask = self.decide.pending_note(key) if self.decide else ''
         if not ask:

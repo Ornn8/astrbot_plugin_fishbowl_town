@@ -10,7 +10,7 @@ from astrbot_plugin_fishbowl_town.prompts import HOLD_KINDS, hold_check  # noqa:
 
 
 def test_spend_hold_takes_out_the_small_piggy_spends_and_keeps_seat_fees_and_harvest():
-    real = {'action': 'none', 'want': '去码头边坐着看水，不游泳不钓鱼，就待着', 'note': '下水要花两分，先记着，等她自己来。', 'plan': {'hours': 2, 'steps': []}}
+    real = {'action': 'none', 'want': '去码头边坐着看水，不游泳不钓鱼，就待着', 'note': '下水要花两分，先记着，等鱼自己来。', 'plan': {'hours': 2, 'steps': []}}
     found, clean = hold_check('agency', json.dumps(real, ensure_ascii=False), ['spend'])
     assert 'want' not in json.loads(clean) and '想做的事要花钱' in ''.join(found)
     found, clean = hold_check('agency', json.dumps({'action': 'pier', 'pier': {'do': 'fish', 'casts': 2}}), ['spend'])

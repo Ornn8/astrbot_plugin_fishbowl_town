@@ -249,7 +249,7 @@ class TownClient:
         return await self.request('POST', 'settings', body=body)
 
     async def shop_book(self, spot: str | None = None):
-        """0.4.18 看店：她自己店的账（只读，小镇 11-29 起）。spot = 店号，不写看第一家开着的；不是她的店 404 {code: 'none'}。"""
+        """0.4.18 看店：鱼自己店的账（只读，小镇 11-29 起）。spot = 店号，不写看第一家开着的；不是鱼的店 404 {code: 'none'}。"""
         return await self.request('GET', 'isle/shop/book', query={'spot': spot}, timeout=8)
 
     async def spending(self):
@@ -315,7 +315,7 @@ class TownClient:
 
     # 0.4.20 车模（小镇 12-02 开的接口）：不用 Blender，主人做好的 .glb 原样交；传的时候不扣钱，回一个外观号
     async def isle_car_looks(self):
-        """她的车模外观和规矩：{ok, looks, guide: {on, limits, fees?, keep_days, text}}。"""
+        """鱼的车模外观和规矩：{ok, looks, guide: {on, limits, fees?, keep_days, text}}。"""
         return await self.request('GET', 'isle/car_looks', timeout=15)
 
     async def isle_car_look(self, owner_words: str, glb: bytes, name: str = 'car.glb'):

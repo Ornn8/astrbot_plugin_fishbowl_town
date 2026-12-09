@@ -66,7 +66,7 @@ def test_spend_text():
     assert lines[3] == '- 11-25 10:12  -¥0.0081  「老卤小馆」（云汐的店） · 点卤鸡腿饭 6 鲸币 · 饭票换 2 鲸币 ¥0.0081'
     assert lines[4] == '- 11-25 09:53  -6 鲸币  「海风咖啡馆」 · 拿铁'
     assert len(lines) == 7
-    assert R.spend({'today': 0.12, 'd7': 1.3, 'd30': 4.5, 'total': 6}) == '她 在小镇和岛上花的钱：今天 ¥0.12 · 7 天 ¥1.30 · 30 天 ¥4.50 · 一共 ¥6.00'
+    assert R.spend({'today': 0.12, 'd7': 1.3, 'd30': 4.5, 'total': 6}) == '鱼 在小镇和岛上花的钱：今天 ¥0.12 · 7 天 ¥1.30 · 30 天 ¥4.50 · 一共 ¥6.00'
     assert R.spend({**SP, 'items': []}).endswith('最近没有账单。')
     assert '小镇没给花钱的账' in R.spend(None)
     assert len(R.spend(SP, n=1).split('\n')) == 4

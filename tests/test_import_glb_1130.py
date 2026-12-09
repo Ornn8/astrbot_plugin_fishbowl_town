@@ -1,5 +1,5 @@
 """11-30 主人手上有做好的、带贴图的 .glb：do="import"（主人 11-29「对，要支持」；小镇 feat/1130-upload-glb 的 own 栏；和 DSH 插件 do=import 同一套话）。
-取说明（isle/build_guide）回包的 own_glb.on 是 true 才对她显示 import；关着时盖楼工具的说明、回话、报错和以前一字不差。
+取说明（isle/build_guide）回包的 own_glb.on 是 true 才对鱼显示 import；关着时盖楼工具的说明、回话、报错和以前一字不差。
 import：glb（本机路径）→ 复制进草稿目录 → 插件自带的 recipe_to_blend.py --from-glb 出一版（by: import）→ 预览图和 problems 照旧给主人 →
 他说「交吧」→ submit 带 own=1 → own_off / review_refused / review_unavailable / refused 各说各的；报价多出的两行一行不落。"""
 import asyncio

@@ -1,5 +1,5 @@
 """0.4.7 主人和鱼一起盖楼（cobuild.py；和 DSH 插件 0.9.10 test/cobuild.test.mjs 同一套用例）：找 Blender、只跑插件自带的两个固定脚本、
-主人亲手打的「交吧」「盖吧」、主人在 Blender 里改了能看出来、她再改配方时他改的那一层留着、本机先查、鲸币不够照实说。
+主人亲手打的「交吧」「盖吧」、主人在 Blender 里改了能看出来、鱼再改配方时他改的那一层留着、本机先查、鲸币不够照实说。
 0.4.9 一层室内也一起做（和 DSH 0.9.12 test/cobuild-interior.test.mjs 同一套）：start interior=true 取 room.json → --room 做成 floorN.glb →「交吧」交上岛 →
 岛上量好才报价（插件每分钟问一次 isle/interiors）→「就这样」才确认；交楼带配方里的正门。室内跟着外面的楼走：几层就做几层，每层不比外面大。
 最后一个用这台电脑上真的 Blender 跑一遍（没有就跳过）。"""

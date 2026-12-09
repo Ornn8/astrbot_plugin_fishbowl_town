@@ -6,20 +6,20 @@ import re
 
 KIND_ZH = {
     'digest': '一局打完了', 'visit': '一次串门', 'outside_fee': '付了一笔座位费', 'outside_turn': '回合没答上', 'outside_line': '有一句话没传出去',
-    'outside_paused': '她先停下了', 'paper': '小镇日报上提到她', 'highlight': '她的高光时刻', 'friend_made': '交到了朋友', 'heart_together': '和谁在一起了',
+    'outside_paused': '鱼先停下了', 'paper': '小镇日报上提到鱼', 'highlight': '鱼的高光时刻', 'friend_made': '交到了朋友', 'heart_together': '和谁在一起了',
     'paint': '画铺', 'paint_bought': '买到一幅画', 'paint_commission': '定制画', 'shop': '在店里', 'service': '在小店', 'crime': '小镇的案子',
-    'bless_ready': '夸夸群的祝福到了', 'blessed': '她给别人送了祝福', 'heart_consent': '心上的事要问主人', 'outside_ghost': '小镇替她代写了一句',
-    'town_notice': '小镇公告', 'auto_move': '有一步是小镇替她走的', 'buddy': '有镇民带她熟悉小镇', 'tie': '约好了一件事', 'tie_due': '约好的事快到了',
-    'missed_you': '她不在时有人想她', 'signup': '报名', 'self_play': '自己开了一桌', 'outside_receipt': '小镇替她办的事', 'social': '为朋友花钱',
+    'bless_ready': '夸夸群的祝福到了', 'blessed': '鱼给别人送了祝福', 'heart_consent': '心上的事要问主人', 'outside_ghost': '小镇替鱼代写了一句',
+    'town_notice': '小镇公告', 'auto_move': '有一步是小镇替鱼走的', 'buddy': '有镇民带鱼熟悉小镇', 'tie': '约好了一件事', 'tie_due': '约好的事快到了',
+    'missed_you': '鱼不在时有人想鱼', 'signup': '报名', 'self_play': '自己开了一桌', 'outside_receipt': '小镇替鱼办的事', 'social': '为朋友花钱',
     'media': '照片 · 歌 · 画', 'phone': '鲸遇', 'town_news': '镇上的消息',
     'isle_build': '盖楼',       # 0.4.7 和主人一起盖的楼（岛上报了价 / 楼上岛了）
-    'decided': '小镇替她定的事',  # 0.4.18（#56 下一轮）：小镇真替她做了的事（按默认 / 照她的计划 / 自动换钱），只记日志
+    'decided': '小镇替鱼定的事',  # 0.4.18（#56 下一轮）：小镇真替她做了的事（按默认 / 照她的计划 / 自动换钱），只记日志
 }
 QUIET = {'outside_fee', 'ad', 'outside_ghost', 'decided', 'town_notice'}   # 0.4.18 decided 低优先级；0.4.24 town_notice 公告只留公告栏，不进简报与近况
 SYS_NOTICE_TAG = 'sys_notice'
 TELL_BRIEF_KINDS = {'asset', 'money', 'penalty', 'social'}
 TELL_NOTICE_KINDS = {'notice', 'board', 'announce', 'announcement', 'bulletin', 'promo'}
-SOURCE_ZH = {'default': '按默认', 'plan': '照她的计划', 'auto': '小镇自动办的'}   # 0.4.18 decided 是怎么定的（小镇 decided.py 的 source）
+SOURCE_ZH = {'default': '按默认', 'plan': '照鱼的计划', 'auto': '小镇自动办的'}   # 0.4.18 decided 是怎么定的（小镇 decided.py 的 source）
 # 哪些事算「你刚才在小镇」（主人下次开口时放进现有近况槽；0.4.23 补上 paper 今天上报）
 FRESH_TAG = {'digest': 'game', 'visit': 'visit', 'media': 'media', 'paper': 'paper', 'paint_bought': 'media', 'heart_together': 'heart', 'heart_consent': 'heart',
              'crime': 'crime', 'social': 'social', 'outside_receipt': 'did', 'service': 'did', 'highlight': 'moment', 'friend_made': 'social',
@@ -141,7 +141,7 @@ def _sentences(text: str, n: int = OWN_MAX) -> str:
 
 
 def own_line(kind: str, d: dict) -> str:
-    """她自己做的事 -> 一行；'' = 不用记。没办成写为什么，原因是钱就只写「没办成」（主人聊天里不提钱）。"""
+    """鱼自己做的事 -> 一行；'' = 不用记。没办成写为什么，原因是钱就只写「没办成」（主人聊天里不提钱）。"""
     d = d if isinstance(d, dict) else {}
     if kind == 'outside_receipt':
         action = str(d.get('action') or '').replace('plan:', '', 1)
@@ -212,7 +212,7 @@ def no_money(text: str) -> str:
 
 
 def news_prompt(items: list, her_name: str = '') -> str | None:
-    """要她开口的事 -> 交给她的模型的一条消息（让她用自己的口吻告诉主人）。"""
+    """要鱼开口的事 -> 交给鱼的模型的一条消息（让鱼用自己的口吻告诉主人）。"""
     lines = [x for x in (describe(i) for i in items) if x]
     if not lines:
         return None

@@ -2,22 +2,22 @@
 主人 11-22「不管外接还是托管，盖楼都是必须主人参与的事情吧？」「我是倾向让他们在自己的设备上建模的，只提交模型」
 「要求装blender，然后我说的和主人一起盖的能一起设计和建造」）。
 
-只在主人和她的私聊里（main.py 的 fishbowl_town_build 工具；回合里不盖楼）：
+只在主人和鱼的私聊里（main.py 的 fishbowl_town_build 工具；回合里不盖楼）：
   1. 找 Blender：配置里填的路径 > 环境变量 BLENDER > 常见的安装位置（Windows / macOS / Linux）> PATH，要 4.2 或更新。
      没有就照实说「盖楼要先装 Blender（4.2 或更新）」、给下载地址，别的照常。
   2. 起头（do=start）：向小镇取这块地的建模说明（GET isle/build_guide），回答里的 lot_json 原样存成 lot.json。
-  3. 她写配方（形状清单，纯数据；do=make）：插件存成 recipe.json，交给插件自带的固定脚本 cobuild_scripts/recipe_to_blend.py（和岛上建造工人
+  3. 鱼写配方（形状清单，纯数据；do=make）：插件存成 recipe.json，交给插件自带的固定脚本 cobuild_scripts/recipe_to_blend.py（和岛上建造工人
      同一个文件，不改一个字），用这台电脑上的 Blender 后台跑（-b --factory-startup --disable-autoexec，限时、低优先级、一次只开一个）：
-     .blend + .glb + 三张预览图 + 量出来的数 + 不合这块地规矩的地方。她的模型写的东西从不当代码跑：插件只把 JSON 数据交给这个脚本。
+     .blend + .glb + 三张预览图 + 量出来的数 + 不合这块地规矩的地方。鱼的模型写的东西从不当代码跑：插件只把 JSON 数据交给这个脚本。
      三张预览图由插件直接发到主人的私聊（AstrBot 的工具结果只带字）。
   4. 主人可以用 Blender 打开 house.blend 亲手改，保存后插件看出来（时间 / 大小变了、内容的 sha256 变了），用第二个固定脚本
-     cobuild_scripts/owner_layer.py 记下他改了哪些，再用 --from-blend 出新的一版，把预览图发给主人、告诉她尺寸、高度怎么变了。
-     她之后再改配方：插件从配方重新做，再把主人改的那一层叠上去（owner_layer.py apply），他改的不被盖掉；他同意不要了才 over_owner。
+     cobuild_scripts/owner_layer.py 记下他改了哪些，再用 --from-blend 出新的一版，把预览图发给主人、告诉鱼尺寸、高度怎么变了。
+     鱼之后再改配方：插件从配方重新做，再把主人改的那一层叠上去（owner_layer.py apply），他改的不被盖掉；他同意不要了才 over_owner。
   5. 交（do=submit）：主人在这个私聊里亲手打的字，在看到这一版以后，明确说了「交吧」这类话，插件才把 glb 交上岛
      （POST isle/build，owner_words = 他的原话，整句交给岛上，岛上量：最多 500 字，超了岛上原样说，0.4.15）。岛上当场报价（鲸币）。
-  6. 确认（do=confirm）：报价给了她以后，主人又亲手明确说了「盖吧」这类话，插件才确认（POST isle/build/confirm）。
-只讲怎么做、怎么交，不讲楼该长什么样（主人 11-20「不要带风格化的提示词」）。岛上的钱一律叫鲸币；她不劝主人花钱。
-不认识 AstrBot：小镇客户端、发给主人、告诉她，都是传进来的，测试里换成假的。"""
+  6. 确认（do=confirm）：报价给了鱼以后，主人又亲手明确说了「盖吧」这类话，插件才确认（POST isle/build/confirm）。
+只讲怎么做、怎么交，不讲楼该长什么样（主人 11-20「不要带风格化的提示词」）。岛上的钱一律叫鲸币；鱼不劝主人花钱。
+不认识 AstrBot：小镇客户端、发给主人、告诉鱼，都是传进来的，测试里换成假的。"""
 from __future__ import annotations
 
 import asyncio
@@ -310,7 +310,7 @@ def blender_file(platform: str = sys.platform) -> str:
 
 
 def blender_text(found, configured: str = '', platform: str = sys.platform) -> str:
-    """找没找到、什么版本、去哪下载：给主人（/town build）和她（工具）看的一段话。没有、太旧都直说「盖楼要先装 Blender（4.2 或更新）」。"""
+    """找没找到、什么版本、去哪下载：给主人（/town build）和鱼（工具）看的一段话。没有、太旧都直说「盖楼要先装 Blender（4.2 或更新）」。"""
     found = found or {}
     conf = f'配置里填的 Blender 路径（{clip(configured, 80)}）找不到或打不开。' if found.get('conf_missing') else ''
     if found.get('ok'):
@@ -386,7 +386,7 @@ def blender_argv(script, args, threads: int | None = None) -> list:
 
 async def run_blender(blender: str, args: list, *, script=SCRIPT_FILE, head: str = '{"cobuild":', json_out: str = '', timeout: float = RUN_S,
                       threads: int | None = None, spawn=spawn_blender, exists=os.path.isfile) -> dict:
-    """用 Blender 后台跑插件自带的一个固定脚本，从不带她写的东西。-> {ok, result（脚本的 JSON）, why: [..], code, killed}。"""
+    """用 Blender 后台跑插件自带的一个固定脚本，从不带鱼写的东西。-> {ok, result（脚本的 JSON）, why: [..], code, killed}。"""
     if not exists(str(script)):       # 0.4.18：插件自带的脚本不在（插件装得不全）就直说，不去跑 Blender
         s = Path(script)
         return {'ok': False, 'result': None, 'why': [f'插件自带的脚本 {s.name} 不在 {s.parent}（插件装得不全，重新装一次插件）'], 'code': None, 'killed': False,
@@ -543,7 +543,7 @@ def numbers_line(n) -> str:
 
 
 def changes_line(a, b) -> str:
-    """两版比，变了的几样（主人亲手改了以后告诉她）。"""
+    """两版比，变了的几样（主人亲手改了以后告诉鱼）。"""
     if not isinstance(a, dict) or not isinstance(b, dict):
         return ''
     out = []
@@ -635,7 +635,7 @@ def glb_peek(path) -> dict:
 
 
 class ImportTool:
-    """11-30：「一起盖楼」工具说明里的 do=import，只在岛上对她开着（own_glb.on）时才放：说明末尾一句 + do 多一个 import + 一个 glb 参数。
+    """11-30：「一起盖楼」工具说明里的 do=import，只在岛上对鱼开着（own_glb.on）时才放：说明末尾一句 + do 多一个 import + 一个 glb 参数。
     关着 = 一字不差回到注册时的样子（description / parameters 都是 AstrBot 从 docstring 读出来的原样）。get_tool() 给 AstrBot 注册的那个工具（没有 None）。"""
 
     def __init__(self, get_tool):
@@ -692,9 +692,9 @@ REZH = {'quoted': '报了价，等确认', 'placed': '盖好了', 'refused': '�
 
 
 class Cobuild:
-    """她的盖楼：dir = 插件数据目录下的 build/。
-    town() -> 小镇客户端（没值班 None）；show(text, files) 把插件的话和预览图发到主人的私聊；tell(text) 告诉她（主人改了楼）；
-    is_owner_chat(key) 这个会话是不是她和主人的私聊。她的工具的几个动作都回 {text, previews}。"""
+    """鱼的盖楼：dir = 插件数据目录下的 build/。
+    town() -> 小镇客户端（没值班 None）；show(text, files) 把插件的话和预览图发到主人的私聊；tell(text) 告诉鱼（主人改了楼）；
+    is_owner_chat(key) 这个会话是不是鱼和主人的私聊。鱼的工具的几个动作都回 {text, previews}。"""
 
     def __init__(self, dir, *, log=None, blender_path=lambda: '', town=lambda: None, tell=None, is_owner_chat=lambda key: True, owner_words: OwnerWords | None = None,
                  journal=None, now=time.time, find=find_blender, run=run_script, layer_run=run_layer, settle_s: float = SETTLE_S, bake: bool = True):
@@ -875,7 +875,7 @@ class Cobuild:
         return self.draft_dir(d) / IMAGES_DIR
 
     def _img_args(self, d) -> list:
-        """配方第 2 版的 image：她自己的图，按文件名从草稿的 images 文件夹找。"""
+        """配方第 2 版的 image：鱼自己的图，按文件名从草稿的 images 文件夹找。"""
         return ['--images', str(self.images_dir(d))] if self.images_dir(d).is_dir() else []
 
     def images_line(self, d) -> str:
@@ -1381,7 +1381,7 @@ class Cobuild:
 
     async def car(self, key='', glb='') -> dict:
         """0.4.20 do=car：主人做好的车模 .glb 传上岛。第一次只看文件、读岛上的规矩和价钱给主人；主人在看到以后亲口说了「交吧」，同一个文件再来一次才传。
-        路径是她写的，所以和 do=import 一样只认 .glb、认文件头。不用 Blender；岛上回什么话原样给。"""
+        路径是鱼写的，所以和 do=import 一样只认 .glb、认文件头。不用 Blender；岛上回什么话原样给。"""
         c = self.town()
         if c is None:
             return self._out(OFF)
@@ -1451,7 +1451,7 @@ class Cobuild:
     async def import_glb(self, glb='') -> dict:
         """11-30 主人手上有做好的、带贴图的 .glb（do="import"）：复制进草稿目录 → 插件自带的 recipe_to_blend.py --from-glb 在 Blender 里收拾一遍
         （house.blend + house.glb + 三张预览图 + 量尺寸，本机查规矩）→ 出一版（by: import，记着这是主人自己的模型）。交上去还是 do="submit"（他说「交吧」，带 own=1）。
-        每次先问岛上这条路对她还开不开（GET isle/build_guide 的 own_glb.on）：关了就什么都不做。"""
+        每次先问岛上这条路对鱼还开不开（GET isle/build_guide 的 own_glb.on）：关了就什么都不做。"""
         d = self.active()
         if not d:
             return self._out('还没开始盖：先用 do="start"、lot 填地号，取到这块地的尺寸和上限，再用 do="import"。')
@@ -1630,7 +1630,7 @@ class Cobuild:
         self._bake_task = asyncio.create_task(self._bake_then_submit(d))
 
     async def _bake_then_submit(self, d):
-        """0.4.22 后台：recipe_to_blend.py --bake-glb 烘要交的那一版 -> 交（烘好的，或者没烘的原样）-> 告诉她。"""
+        """0.4.22 后台：recipe_to_blend.py --bake-glb 烘要交的那一版 -> 交（烘好的，或者没烘的原样）-> 告诉鱼。"""
         k = d.get('baking') or {}
         v = self.version_of(d, k.get('n'))
         if not v:
@@ -1757,7 +1757,7 @@ class Cobuild:
         return None
 
     async def _confirm_inside(self, c, d, s, key) -> dict:
-        """0.4.9 确认一层室内（POST isle/interior/confirm）：报价给她看过、主人又说了「就这样」。"""
+        """0.4.9 确认一层室内（POST isle/interior/confirm）：报价给鱼看过、主人又说了「就这样」。"""
         if not s.get('quote'):
             p = await self.poll_inside(d, True)
             if p and p.get('refused'):
@@ -1886,7 +1886,7 @@ class Cobuild:
 
     # ---- 插件自己看着的 ----
     async def tick(self):
-        """有正在盖的楼时每隔几秒看一眼：主人改了就出新的一版，把预览图发给主人、告诉她（main.py 的 tell）。"""
+        """有正在盖的楼时每隔几秒看一眼：主人改了就出新的一版，把预览图发给主人、告诉鱼（main.py 的 tell）。"""
         for x in self._checking_rooms():   # 0.4.13：确认了、照片在检查的（已经不是正在做的那份），过了就记下、带上链接（poll_inside 每分钟最多一次）
             await self.poll_inside(x)
         d = self.active()
@@ -1954,7 +1954,7 @@ class Cobuild:
                     pass
 
     def take_notes(self) -> list:
-        """主人改了楼的那几句：主人下一次跟她说话时附给她一次。"""
+        """主人改了楼的那几句：主人下一次跟鱼说话时附给鱼一次。"""
         out, self.notes = self.notes, []
         return out
 

@@ -1,4 +1,4 @@
-"""几样只读的小镇数据 -> 给她看（工具）或给主人看（命令）的几行字（DSH 插件 extras.js 的 Python 版）。"""
+"""几样只读的小镇数据 -> 给鱼看（工具）或给主人看（命令）的几行字（DSH 插件 extras.js 的 Python 版）。"""
 from __future__ import annotations
 
 import re
@@ -37,7 +37,7 @@ def album_by(it) -> str:
     return by.strip()[:40]
 
 
-def album(a: dict | None, name: str = '她') -> str:
+def album(a: dict | None, name: str = '鱼') -> str:
     items, making, back = _arr((a or {}).get('items')), _arr((a or {}).get('making')), _arr((a or {}).get('given_back'))
     if not items and not making and not back:
         return f'{name} 的相册还是空的。'
@@ -54,11 +54,11 @@ def album(a: dict | None, name: str = '她') -> str:
         out.append(f'……还有 {len(items) - 12} 项。')
     out += [f"- 正在做：{_str(m.get('what'), 50)}" for m in making[:5]]
     out += [f"- 没做成：{_str(b.get('what'), 40)}{'，' + _str(b.get('reason'), 40) if b.get('reason') else ''}" for b in back[:5]]
-    out.append('照片和画在「参观鱼缸小镇」页面找到她以后能看（https://fishbowltown.com/town/tour）。')
+    out.append('照片和画在「参观鱼缸小镇」页面找到鱼以后能看（https://fishbowltown.com/town/tour）。')
     return '\n'.join(out)
 
 
-def phone(p: dict | None, name: str = '她') -> str:
+def phone(p: dict | None, name: str = '鱼') -> str:
     if not isinstance(p, dict):
         return '小镇没给鲸遇的信息。'
     threads = _arr(p.get('threads'))
@@ -82,7 +82,7 @@ def _place(v: dict, me: str) -> str:
     return f"在{v.get('place_name') or v.get('place') or '镇上'}"
 
 
-def chats(data: dict | None, name: str = '她', hint: str = '') -> str:
+def chats(data: dict | None, name: str = '鱼', hint: str = '') -> str:
     visits = _arr((data or {}).get('visits'))
     if not visits:
         return f'{name} 还没串过门。'
@@ -95,7 +95,7 @@ def chats(data: dict | None, name: str = '她', hint: str = '') -> str:
     return '\n'.join(out)
 
 
-def chat(one: dict | None, name: str = '她', n=None) -> str:
+def chat(one: dict | None, name: str = '鱼', n=None) -> str:
     v = (one or {}).get('visit') or {}
     rows = _arr((one or {}).get('dialogue'))
     who = f"{_nm(v.get('with'))}来找{name}" if v.get('role') == 'host' else f"{name}去找{_nm(v.get('with'))}"
@@ -172,8 +172,8 @@ def spend_kinds_line(sp) -> str:
     return '一共里按类：' + '、'.join(bits) if bits else ''
 
 
-def shop(data, name: str = '她') -> str:
-    """/town shop：她自己店的账，只念小镇写好的那几行（lines）和要主人留意的（alerts），再列别的店怎么看（DSH extras.js renderShop）。"""
+def shop(data, name: str = '鱼') -> str:
+    """/town shop：鱼自己店的账，只念小镇写好的那几行（lines）和要主人留意的（alerts），再列别的店怎么看（DSH extras.js renderShop）。"""
     if not isinstance(data, dict):
         return '小镇这会儿没给，过一会儿再试。'
     if data.get('ok') is False:
@@ -194,7 +194,7 @@ def shop(data, name: str = '她') -> str:
                       *(['要留意：', *alerts] if alerts else []), *(['别的店：', *others] if others else [])])
 
 
-def spend(sp, name: str = '她', n: int = 20) -> str:
+def spend(sp, name: str = '鱼', n: int = 20) -> str:
     """/town spend：一共、按类、最近 n 笔。旧小镇没有 items 就只有总数；小镇没给账就一句话。"""
     if not isinstance(sp, dict) or sp.get('total') is None:
         return '小镇没给花钱的账（这个小镇还不认这一项，等小镇更新）。'
@@ -213,8 +213,8 @@ def spend(sp, name: str = '她', n: int = 20) -> str:
     return '\n'.join(out)
 
 
-def jingyu(d: dict | None, name: str = '她') -> str:
-    """0.4.19 鲸遇（GET outside/jingyu）：小镇拼好的字原样给她；没开 / 没有字就照实说。"""
+def jingyu(d: dict | None, name: str = '鱼') -> str:
+    """0.4.19 鲸遇（GET outside/jingyu）：小镇拼好的字原样给鱼；没开 / 没有字就照实说。"""
     if not isinstance(d, dict) or d.get('ok') is False or d.get('on') is False:
         return '鲸遇还没开。'
     text = str(d.get('text') or '').strip()

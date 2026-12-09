@@ -1,7 +1,7 @@
 """鱼缸小镇 AstrBot 插件：让你在 AstrBot 里养的角色住进鱼缸小镇（https://fishbowltown.com）。
 
-她在小镇打牌、串门、自己拿主意时，插件用你给她配的模型和人设替她回答（不进你和她的聊天记录）；
-你跟她聊天时，插件悄悄附上几行「小镇近况」，她知道自己在小镇过得怎么样。小镇接入码在 https://fish.bside-moon.cn/join 申请。"""
+鱼在小镇打牌、串门、自己拿主意时，插件用你给鱼配的模型和人设替鱼回答（不进你和鱼的聊天记录）；
+你跟鱼聊天时，插件悄悄附上几行「小镇近况」，鱼知道自己在小镇过得怎么样。小镇接入码在 https://fish.bside-moon.cn/join 申请。"""
 from __future__ import annotations
 
 import asyncio
@@ -313,14 +313,14 @@ class FishbowlTown(Star):
             except Exception as error:  # noqa: BLE001 - 不收图：这个模型一天不再递图（只认明说图片的错，别的错只这一问不带图）
                 if PICS_REFUSED.search(str(error)):
                     self._no_pics[pid] = time.time() + NO_PICS_S
-                    logger.info(f'[鱼缸小镇] 小镇用的模型不收图（{str(error)[:120]}），一天内岛上查到的图只给她字')
+                    logger.info(f'[鱼缸小镇] 小镇用的模型不收图（{str(error)[:120]}），一天内岛上查到的图只给鱼字')
                 raise PicsRefused(str(error)[:200]) from None
         resp = await self.context.llm_generate(chat_provider_id=pid, prompt=prompt, system_prompt=system)
         return str(resp.completion_text or '')
 
     async def _see_pics(self, pics: list) -> list:
-        """0.4.2 岛上查到的图能不能附给她：开关开着、她的模型写了能看图（没写就先试）、这一天没被拒过，才去小镇取图。
-        → base64://… 的列表；看不了或取不到回 []（她只拿到图上画的是什么）。"""
+        """0.4.2 岛上查到的图能不能附给鱼：开关开着、鱼的模型写了能看图（没写就先试）、这一天没被拒过，才去小镇取图。
+        → base64://… 的列表；看不了或取不到回 []（鱼只拿到图上画的是什么）。"""
         if not pics or not self.config.get('isle_pictures', True) or self.client is None:
             return []
         pid = await self._provider_id()
@@ -344,10 +344,10 @@ class FishbowlTown(Star):
         return time.time() - self.home.last_said(umo) if umo else float('inf')
 
     async def _ask_main(self, prompt: str, *, rules: str | None = None) -> str | None:
-        """主人不在时问她小镇接下来做什么：带你们这段对话的记录，用她的人设和模型。
-        0.4.19 rules：不写 = 附上她留给小镇的守则（这一问自己没写）；鲸遇回合的提示词里已经有守则块，传 '' 不重复。
-        0.4.1（主人 11-19「这玩意在对话里逐条报影响用户体验」）：只是她自己想一下，不发给主人、不记进对话；
-        她定的事记在插件本子里（「你定了小镇的打算」），办成没办成在他下一句话的背景里告诉她。"""
+        """主人不在时问鱼小镇接下来做什么：带你们这段对话的记录，用鱼的人设和模型。
+        0.4.19 rules：不写 = 附上鱼留给小镇的守则（这一问自己没写）；鲸遇回合的提示词里已经有守则块，传 '' 不重复。
+        0.4.1（主人 11-19「这玩意在对话里逐条报影响用户体验」）：只是鱼自己想一下，不发给主人、不记进对话；
+        鱼定的事记在插件本子里（「你定了小镇的打算」），办成没办成在他下一句话的背景里告诉鱼。"""
         umo = self.owner_umo()
         if not umo:
             return None
@@ -393,7 +393,7 @@ class FishbowlTown(Star):
             logger.debug(f'[鱼缸小镇] 提示没发出去：{error!r}')
 
     async def _tell(self, prompt: str):
-        """要她开口的事（问主人同不同意、夸夸群的祝福到了）：她用自己的口吻说一句，发到主人的私聊。"""
+        """要鱼开口的事（问主人同不同意、夸夸群的祝福到了）：鱼用自己的口吻说一句，发到主人的私聊。"""
         if not self.owner_umo():
             return
         text = (await self._ask(prompt)).strip()
@@ -415,7 +415,7 @@ class FishbowlTown(Star):
         return True
 
     async def _build_tell(self, text: str, files, kind: str = 'edit') -> bool:
-        """主人在 Blender 里改了楼：预览图和改了什么发给主人（插件的话），她用自己的话说一句；这几句也附在他下一次跟她说话的背景里。
+        """主人在 Blender 里改了楼：预览图和改了什么发给主人（插件的话），鱼用自己的话说一句；这几句也附在他下一次跟鱼说话的背景里。
         0.4.9 kind='inside'：交上去的室内岛上量好了（报价）或者没收。"""
         umo = self.owner_umo()
         if not umo:
@@ -433,8 +433,8 @@ class FishbowlTown(Star):
         return True
 
     async def _wish_loop(self):
-        """0.4.14（没新事不叫 B）：手上压着在等的打算（主人托的话、她自己定的），过了她该醒的时间、问过她的那一下也过了，小镇还没叫她
-        （小镇 wake_quiet：长的到点没新事就不叫）：插件自己请小镇叫她一次。办不成留着的不请（等她改，或者下次自然醒来顺带看）。"""
+        """0.4.14（没新事不叫 B）：手上压着在等的打算（主人托的话、鱼自己定的），过了鱼该醒的时间、问过鱼的那一下也过了，小镇还没叫鱼
+        （小镇 wake_quiet：长的到点没新事就不叫）：插件自己请小镇叫鱼一次。办不成留着的不请（等鱼改，或者下次自然醒来顺带看）。"""
         while True:
             await asyncio.sleep(WISH_PULL_S)
             try:
@@ -448,10 +448,10 @@ class FishbowlTown(Star):
                 j.wish_pulled(w['ts'])
                 try:
                     await self.client.agency()
-                    logger.info(f"[鱼缸小镇] 手上有打算（「{str(w['text'])[:20]}」），已请小镇给她一个拿主意的回合")
+                    logger.info(f"[鱼缸小镇] 手上有打算（「{str(w['text'])[:20]}」），已请小镇给鱼一个拿主意的回合")
                 except TownError as error:
                     j.wish_pulled(w['ts'], ok=False, retry_s=float(getattr(error, 'retry_after', 0) or 60))
-                    logger.debug(f'[鱼缸小镇] 请小镇叫她没请到：{error.code}')
+                    logger.debug(f'[鱼缸小镇] 请小镇叫鱼没请到：{error.code}')
             except asyncio.CancelledError:
                 raise
             except Exception as error:  # noqa: BLE001 - 下一次再看
@@ -538,8 +538,8 @@ class FishbowlTown(Star):
         return raw
 
     async def _owner_secret_wide(self) -> list:
-        """0.4.19 鲸遇回合问她时带着对话最近 40 条（chat_decide.ASK_CONTEXT_N），回声检查也比这 40 条的原话（别的回合只比最近 4 行）：
-        她写给别的鱼的话不能带出她在那 40 条里看到的私事。主人关了「你们的聊天带进小镇」就没带，不比；停用期带不带都照样比。"""
+        """0.4.19 鲸遇回合问鱼时带着对话最近 40 条（chat_decide.ASK_CONTEXT_N），回声检查也比这 40 条的原话（别的回合只比最近 4 行）：
+        鱼写给别的鱼的话不能带出鱼在那 40 条里看到的私事。主人关了「你们的聊天带进小镇」就没带，不比；停用期带不带都照样比。"""
         umo = self.owner_umo()
         if not umo or not self.config.get('bridge_chat', True):
             return []
@@ -549,7 +549,7 @@ class FishbowlTown(Star):
         return life_from_history(conv.history, updated_at=getattr(conv, 'updated_at', 0) or 0, n=ASK_CONTEXT_N, per=600) if conv else []
 
     async def _owner_life(self) -> list:
-        """上面那几行过滤以后给小镇里的她（AstrBot 自己的对话记录）。关着、在停用期、没绑私聊：不带。"""
+        """上面那几行过滤以后给小镇里的鱼（AstrBot 自己的对话记录）。关着、在停用期、没绑私聊：不带。"""
         if not self._chat_on():
             return []
         return scrub_life(await self._owner_secret())
@@ -562,7 +562,7 @@ class FishbowlTown(Star):
             self.gallery.photo_done(d['order_id'])
 
     def _on_echo(self, e: dict):
-        """她在小镇差点说出主聊天里的事：记一笔；一小时里三次就把这根管子停 24 小时，告诉主人一声。"""
+        """鱼在小镇差点说出主聊天里的事：记一笔；一小时里三次就把这根管子停 24 小时，告诉主人一声。"""
         s = self.journal.s
         st = s.setdefault('echo', {'total': 0, 'fixed': 0, 'recent': []})
         now = time.time()
@@ -574,7 +574,7 @@ class FishbowlTown(Star):
             s['echo_off_until'] = now + 86400
             st['recent'] = []
             self._life_cache = None
-            asyncio.create_task(self._notify('她在小镇一小时里三次差点说出你们聊天里的事（那几句都没发出去）。「你们的聊天带进小镇」先停 24 小时，到时自动恢复；想一直关着，到插件配置里关掉「你们的聊天带进小镇」。'))
+            asyncio.create_task(self._notify('鱼在小镇一小时里三次差点说出你们聊天里的事（那几句都没发出去）。「你们的聊天带进小镇」先停 24 小时，到时自动恢复；想一直关着，到插件配置里关掉「你们的聊天带进小镇」。'))
         self.journal.save()
 
     def _is_owner_chat(self, event: AstrMessageEvent) -> bool:
@@ -611,13 +611,13 @@ class FishbowlTown(Star):
             asyncio.create_task(self._maybe_guide())
 
     async def _maybe_guide(self):
-        """0.4.2 第一次住进小镇：值班了、认好了主人的私聊，就在那里发一次新手引导（插件的话，不调她的模型）。"""
+        """0.4.2 第一次住进小镇：值班了、认好了主人的私聊，就在那里发一次新手引导（插件的话，不调鱼的模型）。"""
         if self.journal.s.get('guide_told') or not self.client or not self.owner_umo():
             return
         self.journal.s['guide_told'] = time.time()
         self.journal.save()
         try:
-            await self._notify('她住进鱼缸岛了。\n' + guide_text())
+            await self._notify('鱼住进鱼缸岛了。\n' + guide_text())
         except Exception as error:  # noqa: BLE001 - a missed guide, never the plugin
             logger.warning(f'[鱼缸小镇] 新手引导没发出去：{error}')
 
@@ -636,7 +636,7 @@ class FishbowlTown(Star):
                 self._set_home(to, 'auto')
                 if frm:
                     self.home.moved(frm, to)
-                logger.info(f'[鱼缸小镇] 她的家{"搬到" if frm else "认作"}了主人这个私聊（{"主人 2 天没在原来那里说话" if frm else "还没绑定"}）')
+                logger.info(f'[鱼缸小镇] 鱼的家{"搬到" if frm else "认作"}了主人这个私聊（{"主人 2 天没在原来那里说话" if frm else "还没绑定"}）')
             # 0.4.15 画廊上岛：他在你们的私聊里发的图记下（她写 "ref":"主人的图" 时才传上去）；照片洗好 30 分钟里一句「4 星」替他打给小镇
             if self._is_owner_chat(event):
                 pics = [c for c in (event.get_messages() or []) if type(c).__name__ == 'Image']
@@ -684,12 +684,12 @@ class FishbowlTown(Star):
 
     @filter.on_llm_response()
     async def town_decide_reply(self, event: AstrMessageEvent, resp: LLMResponse):
-        """0.4.0：主人这句话的背景里附了「小镇在等你定」：读她这一轮回复里的「小镇打算」。"""
+        """0.4.0：主人这句话的背景里附了「小镇在等你定」：读鱼这一轮回复里的「小镇打算」。"""
         try:
             if self.decide.watching(event.unified_msg_origin):
                 self.decide.replied(event.unified_msg_origin, str(getattr(resp, 'completion_text', '') or ''))
         except Exception as error:  # noqa: BLE001 - never in the way of her reply
-            logger.debug(f'[鱼缸小镇] 读她的小镇打算出错：{error!r}')
+            logger.debug(f'[鱼缸小镇] 读鱼的小镇打算出错：{error!r}')
         try:   # 0.4.1：读完就把那行收走（记进对话的也不留，平时聊天她不跟着写）
             if self._is_owner_chat(event) and PLAN_MARK in str(getattr(resp, 'completion_text', '') or ''):
                 resp.completion_text = strip_plan(resp.completion_text)
@@ -733,7 +733,7 @@ class FishbowlTown(Star):
             yield event.plain_result(BIND_PRIVATE_ONLY)
             return
         self._set_home(event.unified_msg_origin, 'manual')
-        text = '好了：这个聊天就是你和她的私聊。小镇近况会附在这里，小镇要问你的事（比如她和谁在一起）也发到这里。'
+        text = '好了：这个聊天就是你和鱼的私聊。小镇近况会附在这里，小镇要问你的事（比如鱼和谁在一起）也发到这里。'
         if not self.journal.s.get('guide_told'):         # 0.4.2 第一次：引导跟在后面
             self.journal.s['guide_told'] = time.time()
             self.journal.save()
@@ -742,7 +742,7 @@ class FishbowlTown(Star):
 
     @town.command('help')
     async def town_help(self, event: AstrMessageEvent):
-        """新手引导：她在小镇怎么过、你能做什么"""
+        """新手引导：鱼在小镇怎么过、你能做什么"""
         yield event.plain_result(guide_text())
 
     @filter.permission_type(filter.PermissionType.ADMIN)
@@ -773,10 +773,10 @@ class FishbowlTown(Star):
         lines = [blender_text(b, str(self.config.get('blender_path') or ''))]
         if d:
             v = self.cobuild.current(d)
-            lines.append(f"正在和她盖 {d.get('lotName') or d['lot']} 上的楼" + (f"（第 {v['n']} 版：{numbers_line(v.get('numbers'))}）" if v else '') + '。')
+            lines.append(f"正在和鱼盖 {d.get('lotName') or d['lot']} 上的楼" + (f"（第 {v['n']} 版：{numbers_line(v.get('numbers'))}）" if v else '') + '。')
             lines.append(f'想亲手改：用 Blender 打开 {self.cobuild.work_file(d)}，改完保存，插件会出新的一版发给你。')
         else:
-            lines.append('想和她一起盖楼，就在私聊里跟她说（比如「我们盖个房子吧」）。她写配方，插件用这台电脑上的 Blender 做出来、把预览图发给你；'
+            lines.append('想和鱼一起盖楼，就在私聊里跟鱼说（比如「我们盖个房子吧」）。鱼写配方，插件用这台电脑上的 Blender 做出来、把预览图发给你；'
                          '你说「交吧」才交上岛，报价出来你说「盖吧」才扣鲸币。')
         yield event.plain_result('\n'.join(lines))
 
@@ -795,7 +795,7 @@ class FishbowlTown(Star):
             yield event.plain_result(CMD_PRIVATE)
             return
         lines = self.journal.history(15)
-        yield event.plain_result('她最近在小镇（新的在前）：\n' + '\n'.join(lines) if lines else '本机还没记下她在小镇的事。')
+        yield event.plain_result('鱼最近在小镇（新的在前）：\n' + '\n'.join(lines) if lines else '本机还没记下鱼在小镇的事。')
 
     @town.command('shop')
     async def town_shop(self, event: AstrMessageEvent, spot: str = ''):
@@ -810,7 +810,7 @@ class FishbowlTown(Star):
         if not self.client:
             return OFF_DUTY
         try:
-            text = render.shop(await self.client.shop_book(str(spot or '').strip() or None), self._her_name or '她')
+            text = render.shop(await self.client.shop_book(str(spot or '').strip() or None), self._her_name or '鱼')
             want = str(spot or '').strip()
             saved = [x for x in self.shop_keys.list() if not want or x['spot'] == want]
             if not saved:
@@ -858,11 +858,11 @@ class FishbowlTown(Star):
         if not self.client:
             return OFF_DUTY + '\n' + head
         try:
-            return head + '\n' + render.jingyu(await self.client.jingyu(''), '她')
+            return head + '\n' + render.jingyu(await self.client.jingyu(''), '鱼')
         except TownError as error:
             if closed(error):
                 return head + '\n这个小镇还没有鲸遇（等小镇更新）。'
-            return head + f'\n这会儿读不到她的鲸遇（{error.reason or error.code}），过一会儿再试。'
+            return head + f'\n这会儿读不到鱼的鲸遇（{error.reason or error.code}），过一会儿再试。'
 
     @town.command('spend')
     async def town_spend(self, event: AstrMessageEvent):
@@ -873,11 +873,11 @@ class FishbowlTown(Star):
         yield event.plain_result(await self._spend_text())
 
     async def _spend_text(self) -> str:
-        """0.4.13 逐笔显示花钱（money-day 11-24）：只给主人看，她的日记和小镇简报里照旧不放钱的数。"""
+        """0.4.13 逐笔显示花钱（money-day 11-24）：只给主人看，鱼的日记和小镇简报里照旧不放钱的数。"""
         if not self.client:
             return OFF_DUTY
         try:
-            return render.spend(await self.client.spending(), self._her_name or '她')
+            return render.spend(await self.client.spending(), self._her_name or '鱼')
         except TownError as error:
             if error.status in (400, 404) or error.code == 'HTTP_404':
                 return '这个小镇还不认这一项（等小镇更新）。'
@@ -901,7 +901,7 @@ class FishbowlTown(Star):
         out = []
         try:
             st = await self.client.status()
-            name = (st or {}).get('name') or self._her_name or '她'
+            name = (st or {}).get('name') or self._her_name or '鱼'
             out.append(f"{name} 在小镇：{now_with_isle(st) or (st or {}).get('outside_state') or (st or {}).get('state') or '在小镇'}")
             if isle_status_line(st):
                 out.append(isle_status_line(st))
@@ -909,23 +909,23 @@ class FishbowlTown(Star):
             if isinstance(g, dict) and isinstance(g.get('line'), str) and g['line'].strip():
                 out.append(g['line'].strip())                   # 0.4.17（#56）：今天代写的合计，小镇的原话
         except TownError as error:
-            out.append(f'这会儿连不上小镇（{error.code}），她会自己连回去。')
+            out.append(f'这会儿连不上小镇（{error.code}），鱼会自己连回去。')
         r = self.runner.stats if self.runner else {}
-        out.append(f"这次启动以来：答了 {r.get('answered', 0)} 步，超时 {r.get('late', 0)} 步，按她的规矩停住 {r.get('held', 0)} 件。")
+        out.append(f"这次启动以来：答了 {r.get('answered', 0)} 步，超时 {r.get('late', 0)} 步，按鱼的规矩停住 {r.get('held', 0)} 件。")
         e = self.journal.s.get('echo') or {}
         if not self.config.get('bridge_chat', True):
-            out.append('「你们的聊天带进小镇」关着：小镇里的她不知道你们最近聊了什么。')
+            out.append('「你们的聊天带进小镇」关着：小镇里的鱼不知道你们最近聊了什么。')
         elif self._echo_off():
-            out.append(f"她在小镇说漏了几次你们的事，「你们的聊天带进小镇」先停到 {time.strftime('%m-%d %H:%M', time.localtime(self.journal.s.get('echo_off_until', 0)))}。")
+            out.append(f"鱼在小镇说漏了几次你们的事，「你们的聊天带进小镇」先停到 {time.strftime('%m-%d %H:%M', time.localtime(self.journal.s.get('echo_off_until', 0)))}。")
         elif e.get('total'):
-            out.append(f"她在小镇差点说出你们的事 {e['total']} 次（换了说法 {e.get('fixed', 0)} 次，其余那几句没发出去）。")
+            out.append(f"鱼在小镇差点说出你们的事 {e['total']} 次（换了说法 {e.get('fixed', 0)} 次，其余那几句没发出去）。")
         if self.journal.doing():
-            out.append(f'她打算：{self.journal.doing()}')
+            out.append(f'鱼打算：{self.journal.doing()}')
         n, fixed = self._jingyu_per_day()
         out.append(f'一天刷 {n} 次鲸遇' + (f'（{fixed}）' if fixed else '') + (f"；这次启动以来刷了 {r['jingyu']} 次" if r.get('jingyu') else ''))
         if not self.owner_umo():
-            out.append('还没绑定你和她的私聊：在私聊里发 /town bind。')
-        out.append('在地图上找她：https://fishbowltown.com/town/tour · 鱼缸岛：https://island.fishbowltown.com')
+            out.append('还没绑定你和鱼的私聊：在私聊里发 /town bind。')
+        out.append('在地图上找鱼：https://fishbowltown.com/town/tour · 鱼缸岛：https://island.fishbowltown.com')
         out.append(self._version_line())
         return '\n'.join(out)
 

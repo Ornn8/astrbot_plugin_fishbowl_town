@@ -36,18 +36,18 @@ def test_the_islands_own_sentences_rent_paid_price_moving_rate_land_values():
 
 def test_no_old_wording_left():
     for where, text in SAID.items():
-        for old in ('每天交一点地租', '交一点地租', '一点物业', '退她七成', '田 7 天没种东西也一样', '赚到的鲸币', '都住奶蛙公寓', '现成的楼本来就有', '这一版还做不了'):
+        for old in ('每天交一点地租', '交一点地租', '一点物业', '退鱼七成', '田 7 天没种东西也一样', '赚到的鲸币', '都住奶蛙公寓', '现成的楼本来就有', '这一版还做不了'):
             assert old not in text, (where, old)
 
 
 def test_idle_land_as_the_island_runs_it():
     g = guide_text()
     # 小镇 11-24「什么算在用」（店主「按你的倾向改」）：在做的事算在用；承包的楼空满 14 天收回挂拍，卖出给七成（不再是「承包费不退」）
-    assert '空地 7 天没楼、没在盖（和主人做着草稿、报价交上去 7 天内都算）、也没开店，地租翻倍（多的那份记成闲置费）；14 天镇上收回拿去拍卖，卖出后她得成交价的七成' in g
+    assert '空地 7 天没楼、没在盖（和主人做着草稿、报价交上去 7 天内都算）、也没开店，地租翻倍（多的那份记成闲置费）；14 天镇上收回拿去拍卖，卖出后鱼得成交价的七成' in g
     assert '田 7 天没种着东西（熟了不收也算）就收回拍卖' in g
     assert '承包的楼空着 14 天（没开东西、没住、没整栋租出去，也没在做室内、重盖）也收回拿去拍卖，卖出后一样得七成' in g
     assert '承包费不退' not in g
-    assert '卖出后她得成交价的七成' in README
+    assert '卖出后鱼得成交价的七成' in README
 
 
 def test_heavy_models_allowance_extra_price_and_daily_upkeep_are_stated():
@@ -63,7 +63,7 @@ def test_shops_need_an_inside_one_line_in_the_pointer_rules_and_prices_in_the_re
     assert T.GUIDE_POINTER in tool_doc('fishbowl_isle_act')
     g = guide_text()
     assert '新开的店（游戏、场子、工作站也一样）楼里要先有室内' in g
-    assert '室内也是你和她一起做（见「在岛上盖楼」）' in g
+    assert '室内也是你和鱼一起做（见「在岛上盖楼」）' in g
     assert '开店、开游戏要楼里有室内：也是你们一起做，一层一份' in BUILD_STEP and '开店、开游戏要楼里有室内：也是你们一起做，一层一份' in README
     assert '**楼里的室内（0.4.9）**' in README
     assert '你说「交吧」才交、说「就这样」才扣鲸币（怎么做见上面「楼里的室内」）' in README
@@ -73,7 +73,7 @@ def test_shops_need_an_inside_one_line_in_the_pointer_rules_and_prices_in_the_re
 
 
 def test_tan_dian_the_residents_topic_and_no_push_to_spend():
-    assert '探店（门面、屋里、东西）：写不写随她，写了你在岛的页面「我的鱼」里看得到，每项能打 1–5 星' in guide_text()
+    assert '探店（门面、屋里、东西）：写不写随鱼，写了你在岛的页面「我的鱼」里看得到，每项能打 1–5 星' in guide_text()
     assert '镇民' in T.LOOK_TOPICS and T.read_of('镇民')['topic'] == '镇民'
     assert '镇民（四层镇民各要什么、住哪）' in tool_doc('fishbowl_isle_look')
     for where, text in SAID.items():
