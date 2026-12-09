@@ -150,7 +150,7 @@ def test_the_setting_is_in_the_schema_and_the_plugin_puts_it_in_every_poll():
     assert s['type'] == 'int' and s['default'] == 10 and s['description'] == '一天刷几次鲸遇' and '最少 1 次，没有上限' in s['hint']
     assert 'jingyu_per_day=lambda: self._jingyu_per_day()[0]' in MAIN and 'ask_chat=self._ask_jingyu' in MAIN
     assert "settings({'jingyu_per_day'" not in MAIN, 'it rides in the poll kinds (jingyu:N), not in settings'
-    assert re.search(r"VERSION = '0\.4\.(?:23|24|25|26)'", MAIN) and re.search(r'^version: 0\.4\.(?:23|24|25|26)$', (ROOT / 'metadata.yaml').read_text(encoding='utf-8'), re.M)
+    assert re.search(r"VERSION = '0\.4\.(?:23|24|25|26|27|28)'", MAIN) and re.search(r'^version: 0\.4\.(?:23|24|25|26|27|28)$', (ROOT / 'metadata.yaml').read_text(encoding='utf-8'), re.M)
 
 
 # --- 提示词 -------------------------------------------------------------------------------------------------------------

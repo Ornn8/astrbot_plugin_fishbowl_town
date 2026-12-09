@@ -68,7 +68,8 @@ def test_the_two_tools_are_owner_only_main_chat_tools_with_the_doc_topics():
     assert T.LOOK_TOPICS == ('我的', '地', '楼', '铺位', '店', '玩的', '订单', '缺的', '统计', '镇规', '怎么做', '我的店', '价', '地图', '样子', '田', '镇民')   # 0.4.9：镇民（小镇 11-24）
     for name in ('fishbowl_isle_look', 'fishbowl_isle_act'):
         doc, body = tool_doc(name)
-        assert 'if not self._is_owner_chat(event):\n            return NOT_OWNER' in body, name
+        guard = '_owner_may' if name == 'fishbowl_isle_act' else '_is_owner_chat'   # 0.4.28：花钱的还要私聊里的管理员（test_group_home_1210.py）
+        assert f'if not self.{guard}(event):\n            return NOT_OWNER' in body, name
         assert 'return OFF_DUTY' in body
     doc, _ = tool_doc('fishbowl_isle_act')
     for w in ('fx_buy', '饭票', 'bid', 'take_building', 'claim', 'field_take', 'sprite_set', 'sprite_tall', 'open', 'owner_words', '不要劝他充值', 'fishbowl_town_go'):

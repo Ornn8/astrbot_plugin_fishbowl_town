@@ -113,8 +113,8 @@ def test_version_0426_and_changelog():
     main_text = (ROOT / 'main.py').read_text(encoding='utf-8')
     meta_text = (ROOT / 'metadata.yaml').read_text(encoding='utf-8')
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    assert "VERSION = '0.4.26'" in main_text
-    assert re.search(r'^version:\s*0\.4\.26\s*$', meta_text, re.M)
+    assert re.search(r"VERSION = '0\.4\.(?:26|27|28)'", main_text)
+    assert re.search(r'^version:\s*0\.4\.(?:26|27|28)\s*$', meta_text, re.M)
     assert '## 0.4.26' in changelog
     assert '修：店程序钥匙存本机；鱼对鱼回合不再带主人私聊原话' in changelog
 

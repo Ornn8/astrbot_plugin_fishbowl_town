@@ -44,11 +44,12 @@ try:
 except ImportError:  # 旧版本：AstrBot 也收 {'type': 'text', 'text': ...}
     TextPart = None
 
-VERSION = '0.4.26'
+VERSION = '0.4.28'
 PLUGIN = 'astrbot_plugin_fishbowl_town'
 VERDICT_ZH = {'yes': '同意', 'no': '不同意', 'not_now': '先不急'}
 OFF_DUTY = '插件现在没在小镇值班（还没填小镇接入码，或者插件配置里的开关关着）。要去小镇，请主人到 AstrBot 插件配置「鱼缸小镇」里打开。'
 NOT_OWNER = '这个只有在和主人的私聊里能用。'
+BIND_PRIVATE_ONLY = '只能在你和鱼的私聊里绑定：绑在群里，群里谁说话都会被当成你，能让鱼花钱、替你拍板。到私聊里再发一次 /town bind。'
 
 
 def brief_text(items: list[str], notices: list[str] = ()) -> str:
@@ -216,7 +217,15 @@ class FishbowlTown(Star):
                     pass
 
     def owner_umo(self) -> str:
-        return str(self.config.get('owner_umo') or '').strip()
+        umo = str(self.config.get('owner_umo') or '').strip()
+        # 0.4.28（12-10 调研 Aurabot 那次顺带查的）：家只能是私聊。以前 /town bind 在群里也能绑（配置页也能填群），绑了以后群里谁说话都算
+        # 「和主人的私聊」：能让鱼花鲸币、替主人拍板，简报也发进群。现在群当没绑：不放近况、不发简报，主人下次私聊时自动认回私聊。
+        if ':GroupMessage:' in umo:
+            if not getattr(self, '_group_home_told', False):
+                self._group_home_told = True
+                logger.warning('[鱼缸小镇] 配置里鱼的家是一个群：群当没绑定（工具、近况、简报都不进群）。在你和鱼的私聊里发 /town bind 重新绑。')
+            return ''
+        return umo
 
     _GENERIC_PERSONAS = frozenset({'you are a helpful and friendly assistant.', 'you are a helpful assistant.'})
 
@@ -557,6 +566,10 @@ class FishbowlTown(Star):
     def _is_owner_chat(self, event: AstrMessageEvent) -> bool:
         return bool(self.owner_umo()) and event.unified_msg_origin == self.owner_umo()
 
+    def _owner_may(self, event: AstrMessageEvent) -> bool:
+        """0.4.28 花钱、拍板、改守则、替鱼定打算：只在主人和鱼的私聊里、管理员（主人）说的时候办（和一起盖楼、搬家一样）。"""
+        return self._is_owner_chat(event) and event.is_private_chat() and event.is_admin()
+
     # --- 0.2.0 她的家（主人 11-17：小镇里的不是「分身」）：自动认主人的私聊、认错了自己改、她一句话搬家 -------------------------------
     def _home_how(self) -> str:
         how = str(self.journal.s.get('home', {}).get('how') or '')
@@ -688,7 +701,10 @@ class FishbowlTown(Star):
     @filter.permission_type(filter.PermissionType.ADMIN)
     @town.command('bind')
     async def town_bind(self, event: AstrMessageEvent):
-        """把现在这个聊天认作「主人和她的私聊」：小镇近况附在这里，她的消息发到这里。"""
+        """把现在这个聊天认作「主人和鱼的私聊」：小镇近况附在这里，鱼的消息发到这里。"""
+        if not event.is_private_chat():   # 0.4.28：群里绑了，群里谁说话都算主人（能让鱼花钱、拍板）
+            yield event.plain_result(BIND_PRIVATE_ONLY)
+            return
         self._set_home(event.unified_msg_origin, 'manual')
         text = '好了：这个聊天就是你和她的私聊。小镇近况会附在这里，小镇要问你的事（比如她和谁在一起）也发到这里。'
         if not self.journal.s.get('guide_told'):         # 0.4.2 第一次：引导跟在后面
@@ -890,7 +906,7 @@ class FishbowlTown(Star):
             wish(string): 主人提议的事，用他的原话或简短转述；去不去由你
             plan(string): 你自己刚跟主人说的打算，用你自己的话
         """
-        if not self._is_owner_chat(event):
+        if not self._owner_may(event):
             return NOT_OWNER
         if not self.client:
             return OFF_DUTY
@@ -940,7 +956,7 @@ class FishbowlTown(Star):
             world(string): 要做的那件事，写成 JSON，和回合里 {"world":{…}} 里的那个对象一样，比如 {"do":"bid","auction":"A-0007","max":600}
             owner_words(string): 画整套立绘（sprite_set，花主人饭票）必填：主人在这段聊天里叫你做或点头的原话；换鲸币（fx_buy）你自己定，不用填
         """
-        if not self._is_owner_chat(event):
+        if not self._owner_may(event):
             return NOT_OWNER
         if not self.client:
             return OFF_DUTY
@@ -1044,6 +1060,8 @@ class FishbowlTown(Star):
             hold(array[string]): 先停住再确认的几类事：spend、promise；填 [] 取消
         """
         if not self._is_owner_chat(event):
+            return NOT_OWNER
+        if (text or clear or isinstance(hold, list)) and not self._owner_may(event):   # 0.4.28 改守则（含取消「先停住」）要主人
             return NOT_OWNER
         out = []
         if isinstance(hold, list):
@@ -1150,7 +1168,7 @@ class FishbowlTown(Star):
             words(string): 主人的原话
             end(boolean): 主人要你和那条鱼分开时填 true
         """
-        if not self._is_owner_chat(event):
+        if not self._owner_may(event):
             return NOT_OWNER
         if not self.client:
             return OFF_DUTY
