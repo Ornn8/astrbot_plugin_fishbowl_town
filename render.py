@@ -24,9 +24,37 @@ def _nm(x) -> str:
 
 def _when(ts) -> str:
     try:
-        return time.strftime('%m-%d %H:%M', time.gmtime(float(ts) + BJ))
+        v = float(ts)
     except (TypeError, ValueError):
         return ''
+    if v <= 0:
+        return ''
+    return time.strftime('%m-%d %H:%M', time.gmtime(v + BJ))
+
+
+def _gap_zh(prev_ts, cur_ts) -> str:
+    if prev_ts is None or cur_ts is None:
+        return ''
+    try:
+        a, b = float(prev_ts), float(cur_ts)
+    except (TypeError, ValueError):
+        return ''
+    if a <= 0 or b <= 0:
+        return ''
+    dt = b - a
+    if dt < 3600:
+        return ''
+    if dt >= 86400:
+        return f'隔了{int(dt // 86400)}天'
+    return f'隔了{int(dt // 3600)}小时'
+
+
+def _phone_pre(ts, prev_ts) -> str:
+    tm = _when(ts)
+    if not tm:
+        return ''
+    gap = _gap_zh(prev_ts, ts)
+    return f'{tm}（{gap}）' if gap else f'{tm} '
 
 
 def album_by(it) -> str:
@@ -68,8 +96,16 @@ def phone(p: dict | None, name: str = '鱼') -> str:
     for t in threads[:6]:
         who = '、'.join(_nm(w) for w in _arr(t.get('with'))) or '（群）'
         out.append(f"和{who}{'（' + str(t['unread']) + ' 条还没看）' if t.get('unread') else ''}：")
+        prev_ts = None
         for m in _arr(t.get('messages'))[-4:]:
-            out.append(f"  {m.get('name') or ''}：{_str(m.get('text'), 60)}{'（没发出去：' + str(m['refused']) + '）' if m.get('refused') else ''}")
+            ts = m.get('ts')
+            pre = _phone_pre(ts, prev_ts)
+            out.append(f"  {pre}{m.get('name') or ''}：{_str(m.get('text'), 60)}{'（没发出去：' + str(m['refused']) + '）' if m.get('refused') else ''}")
+            try:
+                if ts is not None and float(ts) > 0:
+                    prev_ts = float(ts)
+            except (TypeError, ValueError):
+                pass
     for m in [m for m in _arr(p.get('meets')) if m.get('state') in ('proposed', 'accepted', 'started')][:4]:
         state = {'proposed': '等回话', 'accepted': '说定了', 'started': '见着了'}.get(m['state'], m['state'])
         out.append(f"约见面：{m.get('when_zh') or ''} 在{m.get('place_name') or m.get('place')}，和{m.get('with')}（{state}）")
