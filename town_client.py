@@ -239,8 +239,8 @@ class TownClient:
     async def bonds(self):
         return await self.request('GET', 'bonds', timeout=5)
 
-    async def agency(self):
-        return await self.request('POST', 'agency', body={})
+    async def agency(self, body: dict | None = None):
+        return await self.request('POST', 'agency', body=body if isinstance(body, dict) else {})
 
     async def consent(self, body: dict):
         return await self.request('POST', 'consent', body=body)

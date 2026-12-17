@@ -201,7 +201,7 @@ class Journal:
         self.save()
 
     # --- 小镇那边拿的主意、小镇传回来的事 -------------------------------------------------------------------------------
-    def decision(self, a: dict, wish: dict | None = None):
+    def decision(self, a: dict, wish: dict | None = None, preserve_wish: bool = False):
         """wish（0.4.14）= 这一回合带进去的打算 {ts, verdict: 'done' | 'blocked' | '', why}（runner 读鱼回答里的 "wish" 字段、「办不了：」）。"""
         d = {'kind': 'decision', 'action': str(a.get('action') or 'none'), 'game': str(a.get('game') or ''), 'target': str(a.get('target') or ''),
              'place': str(a.get('place') or ''), 'note': short(a.get('note'), 120), 'intent': short(a.get('intent') or a.get('want'), 120),
@@ -215,11 +215,11 @@ class Journal:
         # 主人托的话 / 她的打算：没写办没办，拿过一次主意就算带到了（和以前一样）；0.4.14 办不成的留着（最多 6 小时），记下为什么
         w = self.s.get('wish')
         verdict = (wish or {}).get('verdict') or ''
-        same = bool(w) and (not wish or not wish.get('ts') or wish.get('ts') == w.get('ts'))
+        same = not preserve_wish and bool(w) and (not wish or not wish.get('ts') or wish.get('ts') == w.get('ts'))
         if w and same and w.get('st') == 'blocked' and verdict not in ('done', 'blocked'):
             pass                     # 上次没办成、这回合只是顺带看到：留着，这一条不算它的回执
         elif w and same:
-            d['wish'], d['wish_own'] = w['text'], bool(w.get('own'))
+            d['wish'], d['wish_ts'], d['wish_own'] = w['text'], w['ts'], bool(w.get('own'))
             if verdict == 'blocked':
                 d['wish_blocked'], d['why'] = True, short((wish or {}).get('why') or '没说为什么', 60)
                 self.s['wish'] = {**w, 'st': 'blocked', 'why': d['why'], 'at': self.now()}

@@ -208,7 +208,7 @@ def test_quiet_follow_up(tmp_path):
             await d._task
         return r
     r = asyncio.run(take(agency('a1')))
-    assert json.loads(r['answer']) == {'action': 'none', 'next_wake': 8, 'note': '在聊天里想想接下来去哪'}
+    assert json.loads(r['answer']) == {'action': 'none', 'next_wake': 8, 'note': '在聊天里想想接下来去哪', 'deferred': True}
     assert d.follow_until() > clock[0]
     clock[0] += 8 * 60
     q = d.route(agency('a2', ['wake']))

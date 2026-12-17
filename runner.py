@@ -11,7 +11,7 @@ import time
 from astrbot.api import logger
 
 from . import events as ev
-from .chat_decide import NOTE_EXECUTED
+from .chat_decide import NOTE_EXECUTED, is_service_turn
 from .bridge import ECHO_CORRECTION, echo_check, echo_index, recap_game, recap_visit
 from .build import SKIP, build_again, build_max_chars, build_note, build_prompt, build_within_s, is_build, read_build
 from .isle import (Isle, PicsRefused, build_too_long_followup, code_limit_of, code_too_long, isle_ask_of, isle_version_of, isle_within_s,
@@ -157,6 +157,21 @@ class Runner:
     async def handle(self, turn: dict, received: float):
         self.stats['turns'] += 1
         tid, kind = turn['turn_id'], turn.get('kind')
+        serving = is_service_turn(turn)
+        released_pulled = False
+
+        def release_pulled_wish():
+            nonlocal released_pulled
+            if not serving or released_pulled:
+                return
+            released_pulled = True
+            j_cur = self.journal
+            if j_cur is None or not hasattr(j_cur, 'wish_state') or not hasattr(j_cur, 'wish_pulled'):
+                return
+            waiting = j_cur.wish_state()
+            if waiting and waiting.get('st') != 'blocked' and waiting.get('pulled'):
+                j_cur.wish_pulled(waiting['ts'], ok=False, retry_s=60)
+
         if self.on_turn is not None:
             try:
                 self.on_turn(turn)        # 0.4.7 一起盖楼：只是看一眼她有没有空地
@@ -199,7 +214,8 @@ class Runner:
             rules = {'text': j.rules(), 'hold': j.holds()}
             mind = {'rules': rules}
             # 0.4.14：手上的打算带状态（在等 / 上次没办成）；她在主聊天里用岛上工具刚做的事钉在自己那一块（D）
-            held = j.wish_state() if kind == 'agency' else None
+            # 0.4.29：守店和门后的回合只答眼前的事，不带入、不消耗另一条待办打算。
+            held = j.wish_state() if kind == 'agency' and not serving else None
             pin_list = j.pins() if kind == 'agency' else []
             if kind == 'agency':
                 mind.update(recent=j.recent_for_agency(), wish=held['text'] if held else '', wish_own=bool(held and held['own']), wish_owner=((held or {}).get('owner') or '') if held and held['own'] else '', role=role,
@@ -277,7 +293,7 @@ class Runner:
             if answer is not None and rules['hold']:
                 found, clean = hold_check(kind, answer, rules['hold'])
                 if found:
-                    held = list(found)
+                    held_items = list(found)
                     if self.left(turn, received) >= RETRY_MIN:
                         try:
                             again = to_answer(turn, await self._ask(again_prompt(prompt, raw, build_hold_correction(found)), self.left(turn, received)))
@@ -285,12 +301,12 @@ class Runner:
                             again = None
                         if again is not None:
                             more, clean = hold_check(kind, again, rules['hold'])
-                            held += [f for f in more if f not in held]
+                            held_items += [f for f in more if f not in held_items]
                     answer = clean
-                    for f in held:
+                    for f in held_items:
                         j.held(f)
-                    self.stats['held'] += len(held)
-                    self.log.info(f'回合 {tid}：按鱼的规矩停住了 {len(held)} 件要鱼点头的事')
+                    self.stats['held'] += len(held_items)
+                    self.log.info(f'回合 {tid}：按鱼的规矩停住了 {len(held_items)} 件要鱼点头的事')
             # 0.3.0 回声检查：她要说出去的话里带出了主聊天里的事（连着 6 个汉字一样 / 同一串数字）：先请她重答，还带着就把那几句去掉
             if answer is not None and secret and not secret['empty']:
                 fmt = 'text' if ((turn.get('packet') or {}).get('reply') or {}).get('format') == 'text' else 'json'
@@ -371,7 +387,9 @@ class Runner:
             if kind == 'agency' and pin_list:
                 j.pins_seen([p['text'] for p in pin_list])   # 0.4.14（D）：当场办完的那种带进过一次就松开
             if decided:
-                j.decision(decided, wish={'ts': held['ts'], 'verdict': verdict, 'why': why} if held else None)
+                # 0.4.29：回答期间才写下的打算也要留给下一轮，仅本轮持有的打算可以被本轮回执消耗。
+                j.decision(decided, wish={'ts': held['ts'], 'verdict': verdict, 'why': why} if held else None, preserve_wish=not held)
+                release_pulled_wish()
                 if role and self.decide:
                     try:
                         self.decide.after(role, decided, {'wish': held, 'verdict': verdict, 'why': why} if held else None)
@@ -404,6 +422,7 @@ class Runner:
                 self.log.warning(f'回合 {tid} 出错：{error!r}')
             await self._pass_activity(turn, received, 'error')
         finally:
+            release_pulled_wish()
             self.seen[tid] = 'done'
 
     async def _life(self, fn=None) -> list:

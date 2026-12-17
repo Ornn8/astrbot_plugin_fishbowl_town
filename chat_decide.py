@@ -23,7 +23,7 @@ import time
 
 from astrbot.api import logger
 
-from .isle import stops_of, stops_text
+from .isle import isle_ask_of, isle_within_s, stops_of, stops_text
 from .journal import WAKE, has_treat_ask, wish_receipt
 from .old_town import isle_lines
 from .prompts import OWNER_CHATTED_LINE
@@ -52,6 +52,13 @@ def has_pull_target(turn: dict | None, journal) -> bool:
     return False
 # 0.4.13 客人上门、门后的比赛轮到她：排在「照她定的打算办」前面先回（不然她有自己的打算时客人没人回）；她的打算留着，下一回合照办
 SERVE = {'guest', 'door'}
+
+
+def is_service_turn(turn: dict | None) -> bool:
+    if not isinstance(turn, dict) or turn.get('kind') != 'agency':
+        return False
+    reasons = (turn.get('packet') or {}).get('reasons')
+    return isinstance(reasons, list) and any(str(r) in SERVE for r in reasons)
 # 0.4.14（没新事不叫 B，协调 11-24 批；和 DSH 0.9.18 同一套）：插件在聊天里问过她、回了「过几分钟再叫我」，到点那一下她没定要做什么、
 # 小镇这回合又只有到点 / 小镇节奏：插件照 NOTE_WAITING 回，不调模型（小镇 wake_quiet A 那一半：短回看永远叫）。她自己定的时间、有新事、手上有打算照旧
 QUIET_WAKE = {'wake', 'idle', 'fcode', 'ad', 'venue', 'table', 'visit', 'isle_look'}
@@ -189,7 +196,7 @@ def strip_plan(text: str) -> str:
 
 
 def wait_answer(minutes: float, note: str) -> str:
-    return json.dumps({'action': 'none', 'next_wake': max(5, min(EVERY_MAX, round(minutes))), 'note': note}, ensure_ascii=False)
+    return json.dumps({'action': 'none', 'next_wake': max(5, min(EVERY_MAX, round(minutes))), 'note': note, 'deferred': True}, ensure_ascii=False)
 
 
 def served_of(a: dict) -> str:
@@ -335,7 +342,7 @@ class ChatDecide:
         if not self.on() or (turn or {}).get('kind') != 'agency':
             return None
         reasons = [str(r) for r in (((turn or {}).get('packet') or {}).get('reasons') or [])]
-        if any(r in SERVE for r in reasons):
+        if is_service_turn(turn):
             return {'role': 'rules'}
         if self.j.wish_is_own() and self.j.pending_wish():
             return {'role': 'execute'}
@@ -371,6 +378,13 @@ class ChatDecide:
             return {'answer': wait_answer(5, NOTE_ASKING)}
         if since < self.every_s():
             return self._wake(reasons, since, self.every_s()) if WAKE in reasons else {'answer': wait_answer((self.every_s() - since) / 60, NOTE_WAITING)}
+        # 0.4.29（对齐 DSH 0.9.35）：主人不在（或未开聊天带进小镇）且岛上已正式要几站、到了可以重新想的时间时，直接用这一回合交行程。
+        # 主人正在聊（not idle 顺手问）、既有/受阻打算、急事、短唤醒和旧协议继续走各自原来的路径。
+        if isle_ask_of(turn) == 'plan' and isle_within_s(turn) and not self.j.wish_state() and not self.j.pending_wish():
+            self.j.s.pop('ask_follow', None)
+            self.j.s['decide_miss'] = 0
+            self._mark()
+            return None
         self._mark()
         self._follow()
         self.busy = True

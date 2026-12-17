@@ -64,7 +64,7 @@ def test_away_ask_wait_and_fallback(tmp_path):
 
     async def go():
         a1 = json.loads(d.route(agency('d1'))['answer'])
-        assert a1 == {'action': 'none', 'next_wake': 8, 'note': NOTE_ASKING}
+        assert a1 == {'action': 'none', 'next_wake': 8, 'note': NOTE_ASKING, 'deferred': True}
         await d._task
         assert j.s['decide_miss'] == 1
         clock[0] += 30 * 60

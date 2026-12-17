@@ -38,6 +38,8 @@ from .gallery import GALLERY_NO, GALLERY_YES, Gallery, image_type, owner_said
 PICS_REFUSED = re.compile(r'image|vision|multimodal|multi-modal|image_url|不支持.{0,6}图|图片', re.I)
 NO_PICS_S = 86400
 WISH_PULL_S = 60   # 0.4.14：多久看一次手上压着的打算该不该自己请小镇叫她
+GO_WAIT_STEPS = 40
+GO_POLL_S = 1.0
 
 try:
     from astrbot.core.agent.message import TextPart
@@ -961,13 +963,18 @@ class FishbowlTown(Star):
         # 0.4.25（反馈 12-08：plan 和 wish 都填时 plan 整个丢了）：plan 一律留着、当她自己的打算（照着办、岛上的号都看它）；主人的话另记一格
         text, own, owner_words = go_args(plan, wish)
         self.journal.wish(text, own=own, owner=owner_words)
+        w_state = self.journal.wish_state() or {}
+        wish_ts = w_state.get('ts')
         try:
-            await self.client.agency()
+            await self.client.agency({'source': 'owner_go'})
         except TownError as error:
             return f"这会儿没叫到小镇（{error.code}）。{('你的打算（主人的话也一起带上了）' if owner_words else '你的打算') if own else '主人的话'}（「{text}」）已经记下了，下次拿主意时会看到。"
-        for _ in range(40):
-            await asyncio.sleep(1)
-            d = next((e for e in self.journal.s['journal'][:3] if e['kind'] == 'decision' and e.get('wish') == text), None)
+        steps = max(1, int(getattr(self, '_go_wait_steps', GO_WAIT_STEPS)))
+        poll_s = float(getattr(self, '_go_poll_s', GO_POLL_S))
+        for i in range(steps + 1):
+            if i > 0:
+                await asyncio.sleep(poll_s)
+            d = next((e for e in self.journal.s['journal'] if e.get('kind') == 'decision' and wish_ts is not None and e.get('wish_ts') == wish_ts), None)
             if d:
                 # 0.4.14（C）：带着这件事的那一回合办了 / 没办成，照实说；别的照旧
                 rc = wish_receipt(d, bool(d.get('wish_blocked') and (self.journal.wish_state() or {}).get('st') == 'blocked'))
