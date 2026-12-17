@@ -541,3 +541,15 @@ def test_item5_direct_plan_guards_respect_held_wish_blocked_wish_within_s_interv
     res_quiet = run_once(tmp_path / 'quiet', agency_turn('t5', ['wake', 'isle_plan'], 'plan', within_s=120), PLAN, quiet_str='00:00-23:59')
     assert res_quiet['prompts'] == []
     assert res_quiet['posted'][0][1]['action'] == 'none' and 'plan' not in res_quiet['posted'][0][1]
+
+
+def test_item6_version_0429_and_new_changelog_has_no_she_or_he_for_fish():
+    main_text = (ROOT / 'main.py').read_text(encoding='utf-8')
+    meta_text = (ROOT / 'metadata.yaml').read_text(encoding='utf-8')
+    changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
+    assert re.search(r"^VERSION = '0\.4\.29'$", main_text, re.M)
+    assert re.search(r'^version:\s*0\.4\.29\s*$', meta_text, re.M)
+    sec = changelog.split('## 0.4.29', 1)[1].split('\n## ', 1)[0]
+    assert '空闲时到点排站直接交行程' in sec
+    assert '守店来客 / 门后回合不吞打算' in sec
+    assert '她' not in sec and '他' not in sec
