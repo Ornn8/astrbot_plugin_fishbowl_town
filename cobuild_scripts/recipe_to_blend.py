@@ -2783,110 +2783,134 @@ def fit_textures(imgs, limits: dict, notes: list) -> list:
     return sorted(([im.size[0], im.size[1]] for im in imgs), reverse=True)
 
 
-def _vc_nodes(m) -> list:
-    """The colour-attribute nodes a material really reads for its colour / alpha -> [(node, "c" | "a")] ("a": its Alpha output is read).
-    Only what is wired to the ACTIVE material output counts: a shader left unplugged in the tree (an owner's old setup) reads nothing."""
-    nt = m.node_tree
-    if nt is None:
-        return []
-
-    def upstream(todo, stop):
-        """Walk back from (socket, group path) pairs, through reroutes and node groups -> [(node, its output, group path)] where stop(node)."""
-        todo, seen, found = list(todo), set(), []
-        while todo:
-            sock, path = todo.pop()
-            for ln in sock.links:
-                if ln.is_muted:
-                    continue
-                n, out = ln.from_node, ln.from_socket
-                key = (n.as_pointer(), out.identifier) + tuple(g.as_pointer() for g in path)
-                if key in seen:
-                    continue
-                seen.add(key)
-                if n.type == "GROUP" and n.node_tree:
-                    todo.extend((i, path + (n,)) for g in n.node_tree.nodes if g.type == "GROUP_OUTPUT" and g.is_active_output
-                                for i in g.inputs if i.identifier == out.identifier)
-                elif n.type == "GROUP_INPUT":
-                    if path:
-                        todo.extend((i, path[:-1]) for i in path[-1].inputs if i.identifier == out.identifier)
-                elif stop(n):
-                    found.append((n, out, path))
-                else:
-                    todo.extend((i, path) for i in n.inputs)
-        return found
-
-    ends = [(i, ()) for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output for i in n.inputs]
-    pbr = upstream(ends, lambda n: n.type == "BSDF_PRINCIPLED")
-    starts = [(n.inputs[k], path) for n, _, path in pbr for k in ("Base Color", "Alpha")] or ends      # (no Principled: an unlit setup)
-    read = upstream(starts, lambda n: n.type == "VERTEX_COLOR" or (n.type == "ATTRIBUTE" and n.attribute_type == "GEOMETRY"))
-    return [(n, "a" if out.name == "Alpha" else "c") for n, out, _ in read]
+SPLIT = "split482"
 
 
-def one_vertex_colour(objs) -> list:
-    """Before a glTF export with export_vertex_color='ACTIVE': every mesh that reads vertex colour gets ONE corner attribute that holds, face
-    by face, exactly what that face's material reads (rgb and alpha; 1 where it reads nothing), and the materials are pointed at it.
-    (#482, 0102) In 'MATERIAL' mode Blender's exporter keys COLOR_0 by (colour name + alpha name): in one mesh an opaque material (colour only)
-    and a see-through one (colour + alpha) count as different vertex colours, the face group where the key changes is filled with white, and
-    the first one's choice (3 or 4 channels) drops everyone's alpha. -> [(node, property, old name)] to put the materials back."""
+def split_mixed(bpy, objs) -> list:
+    """(#482) In 'MATERIAL' mode Blender's glTF exporter goes wrong only when ONE mesh holds several materials that read vertex colour in
+    different ways (some come out white). So before the export such a mesh is taken apart, one material a piece, and Blender decides for each
+    piece what it reads; join_split() puts the pieces back into one mesh in the written file. The pieces hang under the object itself, so
+    names and the tree of nodes stay as they were; everything else is left alone. -> what unsplit() needs."""
+    import bmesh
     import numpy as np
-    meshes = {}
+    dg = bpy.context.evaluated_depsgraph_get()
+    todo = []
     for o in objs:
-        if o.type != "MESH":
+        if o.type != "MESH" or not o.material_slots:
             continue
-        me = o.data
-        mats = [s.material for s in o.material_slots] or [None]
-        if me.name in meshes and meshes[me.name][1] != mats:      # one mesh, other materials on this object: its own copy
-            o.data = me = me.copy()
-        meshes.setdefault(me.name, (me, mats))
-    nodes = {}                                                    # pointer -> (node, property, the name it had)
-    for me, mats in meshes.values():
-        names = [a.name for a in me.color_attributes]
-        if not names:
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+        mats = [s.material for s in o.material_slots]
+        at = np.zeros(len(me.polygons), np.int32)
+        me.polygons.foreach_get("material_index", at)
+        at = np.clip(at, 0, len(mats) - 1)
+        used = sorted(set(at.tolist()))
+        if len(me.color_attributes) and len({mats[i] for i in used}) > 1:
+            todo.append((o, me, mats, used))
+        else:
+            bpy.data.meshes.remove(me)
+    back, made = [], {}
+    for j, (o, me, mats, used) in enumerate(todo):
+        shared = None if o.modifiers else (o.data.name, tuple(m.name if m else "" for m in mats))      # (instances stay one mesh)
+        if shared not in made:
+            normals = np.zeros(len(me.loops) * 3, np.float32)
+            me.corner_normals.foreach_get("vector", normals)
+            me.attributes.new("split_n", "FLOAT_VECTOR", "CORNER").data.foreach_set("vector", normals)
+            pieces = []
+            for i in used:
+                p = me.copy()
+                bm = bmesh.new()
+                bm.from_mesh(p)
+                last = len(mats) - 1
+                bmesh.ops.delete(bm, geom=[f for f in bm.faces if min(max(f.material_index, 0), last) != i], context="FACES")
+                bm.to_mesh(p)
+                bm.free()
+                own = np.zeros(len(p.loops) * 3, np.float32)
+                p.attributes["split_n"].data.foreach_get("vector", own)
+                p.attributes.remove(p.attributes["split_n"])
+                p.normals_split_custom_set(own.reshape(-1, 3).tolist())
+                p.materials.clear()
+                p.materials.append(mats[i])
+                pieces.append(p)
+            made[shared if shared else ("own", j)] = pieces
+        pieces = made[shared if shared else ("own", j)]
+        bpy.data.meshes.remove(me)
+        was = (o, o.data, [(s.link, s.material) for s in o.material_slots], [(m, m.show_viewport, m.show_render) for m in o.modifiers], [])
+        for m in o.modifiers:                                   # (already in the pieces)
+            m.show_viewport = m.show_render = False
+        o.data = pieces[0]
+        o.material_slots[0].link = "DATA"
+        for k, p in enumerate(pieces[1:], 1):
+            c = bpy.data.objects.new("%s.%d.%d" % (SPLIT, j, k), p)
+            o.users_collection[0].objects.link(c)
+            c.parent = o
+            c.select_set(o.select_get())
+            was[4].append(c)
+        back.append(was)
+    return back
+
+
+def unsplit(bpy, back: list) -> None:
+    """Her own objects as they were (the pictures are taken of them)."""
+    pieces = set()
+    for o, data, slots, mods, kids in back:
+        pieces.add(o.data)
+        for c in kids:
+            pieces.add(c.data)
+            bpy.data.objects.remove(c, do_unlink=True)
+        o.data = data
+        for s, (link, mat) in zip(o.material_slots, slots):
+            s.link = link
+            if link == "OBJECT":
+                s.material = mat
+        for m, view, render in mods:
+            m.show_viewport, m.show_render = view, render
+    for p in pieces:
+        if not p.users:
+            bpy.data.meshes.remove(p)
+
+
+def join_split(path: str, back: list) -> None:
+    """In the written .glb: the pieces' primitives go back into their object's mesh, the piece nodes go."""
+    if not back:
+        return
+    import json
+    import struct
+    raw = open(path, "rb").read()
+    n0 = struct.unpack("<I", raw[12:16])[0]
+    g, rest = json.loads(raw[20:20 + n0].decode("utf-8")), raw[20 + n0:]
+    nodes, meshes = g["nodes"], g["meshes"]
+    name_of = {o.name: data.name for o, data, _, _, _ in back}
+    drop, done = set(), set()
+    for node in nodes:
+        kids = [c for c in node.get("children", []) if nodes[c].get("name", "").startswith(SPLIT + ".")]
+        if not kids:
             continue
-        ri = me.color_attributes.render_color_index
-        active = names[ri] if 0 <= ri < len(names) else names[0]
-        n = len(me.loops)
-        mat_of, total, vert = (np.zeros(k, np.int32) for k in (len(me.polygons), len(me.polygons), n))
-        me.polygons.foreach_get("material_index", mat_of)
-        me.polygons.foreach_get("loop_total", total)
-        me.loops.foreach_get("vertex_index", vert)
-        corner = np.repeat(np.clip(mat_of, 0, len(mats) - 1), total)
-
-        def read(name):
-            a = me.color_attributes[name]
-            d = np.zeros(len(a.data) * 4, np.float32)
-            a.data.foreach_get("color", d)
-            d = d.reshape(-1, 4)
-            return d[vert] if a.domain == "POINT" else d
-
-        values, used = np.ones((n, 4), np.float32), False
-        for i, m in enumerate(mats):
-            at = corner == i
-            if not at.any():
-                continue
-            want = {"c": active, "a": active} if m is None else {}      # (no material: the exporter writes the active colour)
-            for node, kind in (_vc_nodes(m) if m is not None else ()):
-                prop = "layer_name" if node.type == "VERTEX_COLOR" else "attribute_name"
-                old = nodes[node.as_pointer()][2] if node.as_pointer() in nodes else getattr(node, prop)
-                name = old or (active if prop == "layer_name" else "")
-                if name in names:
-                    want[kind] = name
-                    nodes[node.as_pointer()] = (node, prop, old)
-            if "c" in want:
-                values[at, :3] = read(want["c"])[at, :3]
-            if "a" in want:
-                values[at, 3] = read(want["a"])[at, 3]
-            used = used or bool(want)
-        for name in names:
-            me.color_attributes.remove(me.color_attributes[name])
-        if used:
-            me.color_attributes.new("VC1", "FLOAT_COLOR", "CORNER").data.foreach_set("color", values.ravel())
-            me.color_attributes.active_color_index = 0
-            me.color_attributes.render_color_index = 0
-    undo = list(nodes.values())
-    for node, prop, _ in undo:
-        setattr(node, prop, "VC1")
-    return undo
+        if node["mesh"] not in done:
+            done.add(node["mesh"])
+            for c in sorted(kids, key=lambda c: int(nodes[c]["name"].split(".")[2])):
+                meshes[node["mesh"]]["primitives"] += meshes[nodes[c]["mesh"]]["primitives"]
+            meshes[node["mesh"]]["name"] = name_of.get(node.get("name"), meshes[node["mesh"]].get("name", ""))
+        drop.update(kids)
+        node["children"] = [c for c in node["children"] if c not in drop]
+        if not node["children"]:
+            del node["children"]
+    keep = [i for i in range(len(nodes)) if i not in drop]
+    new = {old: i for i, old in enumerate(keep)}
+    g["nodes"] = [nodes[i] for i in keep]
+    used = sorted({x["mesh"] for x in g["nodes"] if "mesh" in x})
+    mesh_new = {old: i for i, old in enumerate(used)}
+    g["meshes"] = [meshes[i] for i in used]
+    for x in g["nodes"]:
+        if "mesh" in x:
+            x["mesh"] = mesh_new[x["mesh"]]
+        if "children" in x:
+            x["children"] = [new[c] for c in x["children"]]
+    for sc in g.get("scenes", []):
+        sc["nodes"] = [new[c] for c in sc.get("nodes", []) if c in new]
+    js = json.dumps(g, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    js += b" " * (-len(js) % 4)
+    with open(path, "wb") as fh:
+        fh.write(b"glTF" + struct.pack("<II", 2, 20 + len(js) + len(rest)) + struct.pack("<II", len(js), 0x4E4F534A) + js + rest)
 
 
 def export_house(bpy, parts, path: str, vertex_mode: str, limits: dict, notes: list, extra=(), lights: bool = False) -> list:
@@ -2926,23 +2950,21 @@ def export_house(bpy, parts, path: str, vertex_mode: str, limits: dict, notes: l
     if own:
         outs.append(_join(bpy, own, "house_tex"))
     tex = fit_textures(_images_of(outs), limits, notes)
-    undo = []
-    if vertex_mode == "MATERIAL":                              # (#482: or some materials come out white)
-        undo, vertex_mode = one_vertex_colour(list(outs) + list(extra)), "ACTIVE"
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     for o in bpy.context.scene.objects:
         o.select_set(False)
     for o in list(outs) + list(extra):
         o.select_set(True)
     bpy.context.view_layer.objects.active = outs[0]
+    back = split_mixed(bpy, list(outs) + list(extra)) if vertex_mode == "MATERIAL" else []      # (#482: or some materials come out white)
     keys = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
     kw = dict(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=False, export_normals=True, export_texcoords=True,
               export_animations=False, export_cameras=False, export_lights=lights, export_extras=False, export_draco_mesh_compression_enable=False,
               export_materials="EXPORT", export_image_format="AUTO", export_vertex_color=vertex_mode, export_all_vertex_colors=False,
               export_active_vertex_color_when_no_material=True)
     bpy.ops.export_scene.gltf(**{k: v for k, v in kw.items() if k in keys or k == "filepath"})
-    for node, prop, old in undo:                                  # (the pictures are taken of her own objects, which keep their names)
-        setattr(node, prop, old)
+    join_split(path, back)
+    unsplit(bpy, back)
     for o in outs:                                           # (the scene keeps only her own objects: the pictures are taken of those)
         bpy.data.objects.remove(o)
     return tex
@@ -3164,10 +3186,10 @@ def bake_light(bpy, glb: str, limits: dict, secs: int, threads: int, notes: list
     part = os.path.abspath(glb) + ".bake.glb"
     keys = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
     kw = dict(filepath=part, export_format="GLB", export_yup=True, export_normals=True, export_texcoords=True, export_animations=False, export_cameras=False,
-              export_lights=True, export_extras=False, export_draco_mesh_compression_enable=False, export_materials="EXPORT", export_image_format="AUTO",
-              export_vertex_color="ACTIVE", export_all_vertex_colors=False)
-    one_vertex_colour(mesh)                                  # (#482: this second export whitened them again)
+              export_lights=True, export_extras=False, export_draco_mesh_compression_enable=False, export_materials="EXPORT", export_image_format="AUTO")
+    back = split_mixed(bpy, mesh)                            # (#482: this second export whitened them again)
     bpy.ops.export_scene.gltf(**{x: y for x, y in kw.items() if x in keys or x == "filepath"})
+    join_split(part, back)
     os.replace(part, os.path.abspath(glb))
     kb = os.path.getsize(jpg) // 1024
     try:
