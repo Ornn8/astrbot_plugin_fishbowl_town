@@ -2784,27 +2784,42 @@ def fit_textures(imgs, limits: dict, notes: list) -> list:
 
 
 def _vc_nodes(m) -> list:
-    """The colour-attribute nodes that reach a material's Base Color / Alpha -> [(node, "c" | "a")] ("a": its Alpha output is read)."""
+    """The colour-attribute nodes a material really reads for its colour / alpha -> [(node, "c" | "a")] ("a": its Alpha output is read).
+    Only what is wired to the ACTIVE material output counts: a shader left unplugged in the tree (an owner's old setup) reads nothing."""
     nt = m.node_tree
     if nt is None:
         return []
-    pbr = [n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"]
-    todo = [n.inputs[k] for n in pbr for k in ("Base Color", "Alpha")] or [i for n in nt.nodes if n.type == "OUTPUT_MATERIAL" for i in n.inputs]
-    found, seen = [], set()
-    while todo:
-        for ln in todo.pop().links:
-            n, out = ln.from_node, ln.from_socket
-            if n.type == "VERTEX_COLOR" or (n.type == "ATTRIBUTE" and n.attribute_type == "GEOMETRY"):
-                found.append((n, "a" if out.name == "Alpha" else "c"))
-                continue
-            key = (n.as_pointer(), out.identifier)
-            if key in seen:
-                continue
-            seen.add(key)
-            todo.extend(n.inputs)
-            if n.type == "GROUP" and n.node_tree:
-                todo.extend(i for g in n.node_tree.nodes if g.type == "GROUP_OUTPUT" for i in g.inputs if i.identifier == out.identifier)
-    return found
+
+    def upstream(todo, stop):
+        """Walk back from (socket, group path) pairs, through reroutes and node groups -> [(node, its output, group path)] where stop(node)."""
+        todo, seen, found = list(todo), set(), []
+        while todo:
+            sock, path = todo.pop()
+            for ln in sock.links:
+                if ln.is_muted:
+                    continue
+                n, out = ln.from_node, ln.from_socket
+                key = (n.as_pointer(), out.identifier) + tuple(g.as_pointer() for g in path)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if n.type == "GROUP" and n.node_tree:
+                    todo.extend((i, path + (n,)) for g in n.node_tree.nodes if g.type == "GROUP_OUTPUT" and g.is_active_output
+                                for i in g.inputs if i.identifier == out.identifier)
+                elif n.type == "GROUP_INPUT":
+                    if path:
+                        todo.extend((i, path[:-1]) for i in path[-1].inputs if i.identifier == out.identifier)
+                elif stop(n):
+                    found.append((n, out, path))
+                else:
+                    todo.extend((i, path) for i in n.inputs)
+        return found
+
+    ends = [(i, ()) for n in nt.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output for i in n.inputs]
+    pbr = upstream(ends, lambda n: n.type == "BSDF_PRINCIPLED")
+    starts = [(n.inputs[k], path) for n, _, path in pbr for k in ("Base Color", "Alpha")] or ends      # (no Principled: an unlit setup)
+    read = upstream(starts, lambda n: n.type == "VERTEX_COLOR" or (n.type == "ATTRIBUTE" and n.attribute_type == "GEOMETRY"))
+    return [(n, "a" if out.name == "Alpha" else "c") for n, out, _ in read]
 
 
 def one_vertex_colour(objs) -> list:
