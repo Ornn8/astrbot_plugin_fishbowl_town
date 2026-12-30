@@ -547,8 +547,8 @@ def test_item6_version_0429_and_new_changelog_has_no_she_or_he_for_fish():
     main_text = (ROOT / 'main.py').read_text(encoding='utf-8')
     meta_text = (ROOT / 'metadata.yaml').read_text(encoding='utf-8')
     changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
-    assert re.search(r"^VERSION = '0\.4\.29'$", main_text, re.M)
-    assert re.search(r'^version:\s*0\.4\.29\s*$', meta_text, re.M)
+    assert re.search(r"^VERSION = '0\.4\.(?:29|30)'$", main_text, re.M)
+    assert re.search(r'^version:\s*0\.4\.(?:29|30)\s*$', meta_text, re.M)
     sec = changelog.split('## 0.4.29', 1)[1].split('\n## ', 1)[0]
     assert '空闲时到点排站直接交行程' in sec
     assert '守店来客 / 门后回合不吞打算' in sec
