@@ -2783,6 +2783,97 @@ def fit_textures(imgs, limits: dict, notes: list) -> list:
     return sorted(([im.size[0], im.size[1]] for im in imgs), reverse=True)
 
 
+def _vc_nodes(m) -> list:
+    """The colour-attribute nodes that reach a material's Base Color / Alpha -> [(node, "c" | "a")] ("a": its Alpha output is read)."""
+    nt = m.node_tree
+    if nt is None:
+        return []
+    pbr = [n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"]
+    todo = [n.inputs[k] for n in pbr for k in ("Base Color", "Alpha")] or [i for n in nt.nodes if n.type == "OUTPUT_MATERIAL" for i in n.inputs]
+    found, seen = [], set()
+    while todo:
+        for ln in todo.pop().links:
+            n, out = ln.from_node, ln.from_socket
+            if n.type == "VERTEX_COLOR" or (n.type == "ATTRIBUTE" and n.attribute_type == "GEOMETRY"):
+                found.append((n, "a" if out.name == "Alpha" else "c"))
+                continue
+            key = (n.as_pointer(), out.identifier)
+            if key in seen:
+                continue
+            seen.add(key)
+            todo.extend(n.inputs)
+            if n.type == "GROUP" and n.node_tree:
+                todo.extend(i for g in n.node_tree.nodes if g.type == "GROUP_OUTPUT" for i in g.inputs if i.identifier == out.identifier)
+    return found
+
+
+def one_vertex_colour(objs) -> list:
+    """Before a glTF export with export_vertex_color='ACTIVE': every mesh that reads vertex colour gets ONE corner attribute that holds, face
+    by face, exactly what that face's material reads (rgb and alpha; 1 where it reads nothing), and the materials are pointed at it.
+    (#482, 0102) In 'MATERIAL' mode Blender's exporter keys COLOR_0 by (colour name + alpha name): in one mesh an opaque material (colour only)
+    and a see-through one (colour + alpha) count as different vertex colours, the face group where the key changes is filled with white, and
+    the first one's choice (3 or 4 channels) drops everyone's alpha. -> [(node, property, old name)] to put the materials back."""
+    import numpy as np
+    meshes = {}
+    for o in objs:
+        if o.type != "MESH":
+            continue
+        me = o.data
+        mats = [s.material for s in o.material_slots] or [None]
+        if me.name in meshes and meshes[me.name][1] != mats:      # one mesh, other materials on this object: its own copy
+            o.data = me = me.copy()
+        meshes.setdefault(me.name, (me, mats))
+    nodes = {}                                                    # pointer -> (node, property, the name it had)
+    for me, mats in meshes.values():
+        names = [a.name for a in me.color_attributes]
+        if not names:
+            continue
+        ri = me.color_attributes.render_color_index
+        active = names[ri] if 0 <= ri < len(names) else names[0]
+        n = len(me.loops)
+        mat_of, total, vert = (np.zeros(k, np.int32) for k in (len(me.polygons), len(me.polygons), n))
+        me.polygons.foreach_get("material_index", mat_of)
+        me.polygons.foreach_get("loop_total", total)
+        me.loops.foreach_get("vertex_index", vert)
+        corner = np.repeat(np.clip(mat_of, 0, len(mats) - 1), total)
+
+        def read(name):
+            a = me.color_attributes[name]
+            d = np.zeros(len(a.data) * 4, np.float32)
+            a.data.foreach_get("color", d)
+            d = d.reshape(-1, 4)
+            return d[vert] if a.domain == "POINT" else d
+
+        values, used = np.ones((n, 4), np.float32), False
+        for i, m in enumerate(mats):
+            at = corner == i
+            if not at.any():
+                continue
+            want = {"c": active, "a": active} if m is None else {}      # (no material: the exporter writes the active colour)
+            for node, kind in (_vc_nodes(m) if m is not None else ()):
+                prop = "layer_name" if node.type == "VERTEX_COLOR" else "attribute_name"
+                old = nodes[node.as_pointer()][2] if node.as_pointer() in nodes else getattr(node, prop)
+                name = old or (active if prop == "layer_name" else "")
+                if name in names:
+                    want[kind] = name
+                    nodes[node.as_pointer()] = (node, prop, old)
+            if "c" in want:
+                values[at, :3] = read(want["c"])[at, :3]
+            if "a" in want:
+                values[at, 3] = read(want["a"])[at, 3]
+            used = used or bool(want)
+        for name in names:
+            me.color_attributes.remove(me.color_attributes[name])
+        if used:
+            me.color_attributes.new("VC1", "FLOAT_COLOR", "CORNER").data.foreach_set("color", values.ravel())
+            me.color_attributes.active_color_index = 0
+            me.color_attributes.render_color_index = 0
+    undo = list(nodes.values())
+    for node, prop, _ in undo:
+        setattr(node, prop, "VC1")
+    return undo
+
+
 def export_house(bpy, parts, path: str, vertex_mode: str, limits: dict, notes: list, extra=(), lights: bool = False) -> list:
     """量好的那几份（eval_copies）-> glb。我们的 14 种材料的面合成 house（顶点色 + 材料号，和以前一样）；带图的面、主人自己的材料合成
     house_tex（只一套 UV、不带材料号）；主人接的程序化材料先烘成图，也进 house_tex。-> 导出的贴图 [宽, 高]。"""
@@ -2820,6 +2911,9 @@ def export_house(bpy, parts, path: str, vertex_mode: str, limits: dict, notes: l
     if own:
         outs.append(_join(bpy, own, "house_tex"))
     tex = fit_textures(_images_of(outs), limits, notes)
+    undo = []
+    if vertex_mode == "MATERIAL":                              # (#482: or some materials come out white)
+        undo, vertex_mode = one_vertex_colour(list(outs) + list(extra)), "ACTIVE"
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     for o in bpy.context.scene.objects:
         o.select_set(False)
@@ -2832,6 +2926,8 @@ def export_house(bpy, parts, path: str, vertex_mode: str, limits: dict, notes: l
               export_materials="EXPORT", export_image_format="AUTO", export_vertex_color=vertex_mode, export_all_vertex_colors=False,
               export_active_vertex_color_when_no_material=True)
     bpy.ops.export_scene.gltf(**{k: v for k, v in kw.items() if k in keys or k == "filepath"})
+    for node, prop, old in undo:                                  # (the pictures are taken of her own objects, which keep their names)
+        setattr(node, prop, old)
     for o in outs:                                           # (the scene keeps only her own objects: the pictures are taken of those)
         bpy.data.objects.remove(o)
     return tex
@@ -3053,7 +3149,9 @@ def bake_light(bpy, glb: str, limits: dict, secs: int, threads: int, notes: list
     part = os.path.abspath(glb) + ".bake.glb"
     keys = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
     kw = dict(filepath=part, export_format="GLB", export_yup=True, export_normals=True, export_texcoords=True, export_animations=False, export_cameras=False,
-              export_lights=True, export_extras=False, export_draco_mesh_compression_enable=False, export_materials="EXPORT", export_image_format="AUTO")
+              export_lights=True, export_extras=False, export_draco_mesh_compression_enable=False, export_materials="EXPORT", export_image_format="AUTO",
+              export_vertex_color="ACTIVE", export_all_vertex_colors=False)
+    one_vertex_colour(mesh)                                  # (#482: this second export whitened them again)
     bpy.ops.export_scene.gltf(**{x: y for x, y in kw.items() if x in keys or x == "filepath"})
     os.replace(part, os.path.abspath(glb))
     kb = os.path.getsize(jpg) // 1024
